@@ -17,7 +17,7 @@
     <header>
       <div class="row">
         <div class="stat">
-          <span class="k">得分</span>
+          <span class="k" id="score-k">得分</span>
           <b id="score">0</b>
         </div>
         <div class="stat center">
@@ -44,6 +44,7 @@
           <div id="bar-fill"></div>
         </div>
       </div>
+      <p id="net-line" class="net-line" hidden>双人</p>
       <p id="live" class="sr-only" aria-live="polite"></p>
     </header>
     <div id="stage">
@@ -59,6 +60,7 @@
           <p class="lede">点按矿井放出钩爪，钩住矿石后自动收回。</p>
           <p class="lede minor">没有时限，达不到目标也不会结束。</p>
           <button type="button" id="start-btn" class="primary">开始</button>
+          <button type="button" id="duo-btn" class="wide">双人</button>
           <p class="hint" id="best-line" hidden>最佳 <b id="best">0</b></p>
           <p class="hint">空格键也可放钩</p>
           <noscript><p class="hint">请开启 JavaScript 后再玩。</p></noscript>
@@ -67,21 +69,62 @@
           <h2>商店</h2>
           <p class="hint shop-sub" id="shop-sub">第 1 关结束</p>
           <div class="sums" id="sums"></div>
-          <p class="note">这些升级都可以不买。</p>
+          <p class="note" id="shop-note">这些升级都可以不买。</p>
           <div id="shop-list"></div>
+          <p class="hint" id="shop-wait" hidden></p>
           <button type="button" id="next-btn" class="primary">下一关</button>
         </section>
         <section id="confirm-card" class="card" hidden>
           <h2>重新开始？</h2>
-          <p class="lede">本局得分会清零。</p>
+          <p class="lede" id="confirm-lede">本局得分会清零。</p>
           <div class="row-btns">
             <button type="button" id="confirm-cancel">取消</button>
             <button type="button" id="confirm-ok" class="primary">确定</button>
           </div>
         </section>
+        <section id="duo-card" class="card" hidden>
+          <h2>双人</h2>
+          <div class="rule"></div>
+          <p class="lede">两人同一口矿井，各用各的钩，各记各的分。</p>
+          <p class="lede minor">达不到目标也不会结束。矿石只能被一个人钩走。</p>
+          <button type="button" id="create-room" class="primary">创建房间</button>
+          <label class="field-label" for="join-code">加入房间</label>
+          <input id="join-code" class="field" inputmode="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="房间码" aria-label="房间码">
+          <p class="hint warn" id="join-err" hidden></p>
+          <div class="row-btns">
+            <button type="button" id="duo-back">返回</button>
+            <button type="button" id="join-room" class="primary">加入</button>
+          </div>
+        </section>
+        <section id="room-card" class="card" hidden>
+          <h2>房间</h2>
+          <p class="code" id="room-code">----</p>
+          <p class="lede">把链接或房间码发给对方。</p>
+          <input id="room-link" class="field link" readonly aria-label="加入链接">
+          <button type="button" id="copy-link" class="wide">复制链接</button>
+          <p class="status" id="room-status">正在连接…</p>
+          <button type="button" id="room-back" class="wide">返回</button>
+        </section>
+        <section id="join-card" class="card" hidden>
+          <h2>加入</h2>
+          <p class="code" id="join-show">----</p>
+          <p class="status" id="join-status">正在连接…</p>
+          <button type="button" id="join-back" class="wide">返回</button>
+        </section>
+        <section id="drop-card" class="card" hidden>
+          <h2>对方已断开</h2>
+          <p class="lede">可以重试。对方还在的话，原来的房间码还能进来。</p>
+          <p class="status" id="drop-status">正在重试…</p>
+          <div class="row-btns">
+            <button type="button" id="drop-back">返回标题</button>
+            <button type="button" id="drop-retry" class="primary">重试</button>
+          </div>
+        </section>
       </div>
     </div>
   </div>
+  <script src="js/mqtt-ws.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

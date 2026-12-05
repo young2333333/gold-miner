@@ -341,6 +341,86 @@ h2 {
   letter-spacing: 0.14em;
 }
 
+button.wide {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  font-size: 16px;
+  letter-spacing: 0.12em;
+}
+
+.card > .primary.wide,
+#copy-link,
+#room-back,
+#join-back { margin-top: 10px; }
+
+.net-line {
+  margin: 6px 2px 0;
+  min-height: 16px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.net-line.warn,
+.hint.warn,
+.status.warn { color: #ffb089; }
+
+.code {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: 0.28em;
+  font-weight: 700;
+  color: var(--gold);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field-label {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--brass);
+  background: #140e0a;
+  text-align: center;
+  letter-spacing: 0.18em;
+  font-size: 18px;
+  touch-action: manipulation;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field.link {
+  letter-spacing: 0;
+  font-size: 12px;
+  text-align: left;
+  color: #f0e2ce;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.status {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #f0e2ce;
+}
+
 .shop-sub {
   margin-top: 4px;
   text-align: left;
@@ -434,6 +514,8 @@ h2 {
   .lede { font-size: 13px; line-height: 1.4; }
   .lede.minor { font-size: 12px; }
   .card > .primary { min-height: 44px; margin-top: 10px; }
+  button.wide { min-height: 44px; }
+  .code { font-size: 32px; }
   .up { padding: 6px 0; }
   .dock button { min-height: 44px; }
 }

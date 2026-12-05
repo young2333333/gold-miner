@@ -60,6 +60,32 @@
   const confirmOk = $("confirm-ok");
   const confirmCancel = $("confirm-cancel");
   const liveEl = $("live");
+  const scoreK = $("score-k");
+  const netLine = $("net-line");
+  const duoCard = $("duo-card");
+  const roomCard = $("room-card");
+  const joinCard = $("join-card");
+  const dropCard = $("drop-card");
+  const duoBtn = $("duo-btn");
+  const createRoomBtn = $("create-room");
+  const joinRoomBtn = $("join-room");
+  const duoBackBtn = $("duo-back");
+  const joinCodeInput = $("join-code");
+  const joinErr = $("join-err");
+  const roomCodeEl = $("room-code");
+  const roomLinkInput = $("room-link");
+  const copyLinkBtn = $("copy-link");
+  const roomStatusEl = $("room-status");
+  const roomBackBtn = $("room-back");
+  const joinShowEl = $("join-show");
+  const joinStatusEl = $("join-status");
+  const joinBackBtn = $("join-back");
+  const dropStatusEl = $("drop-status");
+  const dropRetryBtn = $("drop-retry");
+  const dropBackBtn = $("drop-back");
+  const shopWaitEl = $("shop-wait");
+  const shopNoteEl = $("shop-note");
+  const confirmLede = $("confirm-lede");
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -113,6 +139,53 @@
     bite: 0,
     item: null,
     spin: 0,
+  };
+
+  const remote = {
+    angle: 0.55,
+    dir: -1,
+    length: 64,
+    phase: "swing",
+    bite: 0,
+    item: null,
+    spin: 0,
+  };
+
+  const duo = {
+    active: false,
+    playing: false,
+    role: "",
+    seat: "a",
+    id: "",
+    code: "",
+    peerId: "",
+    peerOn: false,
+    met: false,
+    paused: false,
+    online: false,
+    ready: false,
+    rev: 1,
+    bonusDone: false,
+    lastBonus: { a: 0, b: 0 },
+    pendingClaim: null,
+    tgt: null,
+    stats: { score: 0, earned: 0, pull: 0, luck: 0, claw: 0, bombs: 1, ready: 0, rev: 0 },
+    link: null,
+    prevMode: "play",
+    seenPay: {},
+    seenBid: { a: 0, b: 0 },
+    bid: 1,
+    bombAt: 0,
+    acc: 0,
+    snapAcc: 0,
+    joinAcc: 0,
+    hiAcc: 0,
+    claimAcc: 0,
+    saveAcc: 0,
+    lastPhase: "",
+    queue: false,
+    queueT: 0,
+    onlineAt: 0,
   };
 
   let items = [];
@@ -183,6 +256,13 @@ function restLength() {
     if (key === "pull") return 160 + state.pull * 140;
     if (key === "luck") return 180 + state.luck * 150;
     if (key === "claw") return 200 + state.claw * 150;
+    return 150;
+  }
+
+  function priceAt(key, level) {
+    if (key === "pull") return 160 + level * 140;
+    if (key === "luck") return 180 + level * 150;
+    if (key === "claw") return 200 + level * 150;
     return 150;
   }
 
@@ -455,11 +535,12 @@ function buzz(ms) {
     return p;
   }
 
-  function heldDrawPos(it) {
-    const dirx = Math.sin(hook.angle);
-    const diry = Math.cos(hook.angle);
+  function heldDrawPos(it, h, pivot) {
+    const hh = h || hook;
+    const dirx = Math.sin(hh.angle);
+    const diry = Math.cos(hh.angle);
     const hang = it.r * view.scale * 0.42;
-    const tip = hookTip();
+    const tip = hookTip(hh, pivot);
     return {
       x: tip.x + dirx * hang,
       y: tip.y + diry * hang,
@@ -469,13 +550,16 @@ function buzz(ms) {
 
   function visualPos(it) {
     if (it.hooked && hook.item === it) return heldDrawPos(it);
+    if (duo.playing && remote.item === it) return heldDrawPos(it, remote, seatPivot(otherSeat()));
     return itemPos(it);
   }
 
-  function hookTip() {
+  function hookTip(h, pivot) {
+    const hh = h || hook;
+    const pv = pivot || view.pivot;
     return {
-      x: view.pivot.x + Math.sin(hook.angle) * hook.length,
-      y: view.pivot.y + Math.cos(hook.angle) * hook.length,
+      x: pv.x + Math.sin(hh.angle) * hh.length,
+      y: pv.y + Math.cos(hh.angle) * hh.length,
     };
   }
 
@@ -615,6 +699,10 @@ function buzz(ms) {
     titleCard.hidden = which !== "title";
     shopCard.hidden = which !== "shop";
     confirmCard.hidden = which !== "confirm";
+    duoCard.hidden = which !== "duo";
+    roomCard.hidden = which !== "room";
+    joinCard.hidden = which !== "join";
+    dropCard.hidden = which !== "drop";
   }
 
   function hideOverlay() {
@@ -632,6 +720,7 @@ function buzz(ms) {
   }
 
   function newRun() {
+    if (duo.active) return;
     state.score = 0;
     state.level = 1;
     state.pull = 0;
@@ -646,6 +735,7 @@ function buzz(ms) {
   }
 
   function startPlay() {
+    if (duo.active) return;
     if (state.mode !== "title") return;
     unlockAudio();
     state.mode = "play";
@@ -656,6 +746,10 @@ function buzz(ms) {
   }
 
   function nextLevel() {
+    if (duo.playing) {
+      duoToggleReady();
+      return;
+    }
     if (state.mode !== "shop") return;
     beginLevel(true);
     state.mode = "play";
@@ -702,6 +796,9 @@ function buzz(ms) {
     const left = items.filter((it) => it.alive).length;
     if (state.mode === "shop") remainEl.textContent = "商店";
     else if (state.mode === "confirm") remainEl.textContent = "重开";
+    else if (state.mode === "drop") remainEl.textContent = "已断开";
+    else if (duo.playing) remainEl.textContent = "剩余 " + left + " · 对方 " + format(duo.stats.score);
+    else if (state.mode === "duo" || state.mode === "room" || state.mode === "join") remainEl.textContent = "双人";
     else remainEl.textContent = "剩余 " + left;
     const pct = state.target ? clamp((state.levelEarned / state.target) * 100, 0, 100) : 0;
     barFill.style.width = pct + "%";
@@ -715,10 +812,13 @@ function buzz(ms) {
     const playing = state.mode === "play";
     endBtn.hidden = !playing;
     bombBtn.hidden = !playing;
-    restartBtn.hidden = state.mode === "title";
+    const quiet = state.mode === "title" || state.mode === "duo" || state.mode === "room" || state.mode === "join";
+    restartBtn.hidden = quiet;
     endBtn.textContent = state.ending ? "收绳中" : "收工";
     endBtn.disabled = !!state.ending;
     muteBtn.classList.toggle("is-muted", state.muted);
+    refreshDuoChrome();
+    if (state.mode === "shop") refreshShopWait();
     muteBtn.setAttribute("aria-label", state.muted ? "打开音效" : "关闭音效");
     muteBtn.setAttribute("aria-pressed", state.muted ? "true" : "false");
   }
@@ -778,6 +878,11 @@ function buzz(ms) {
       upRow("钩距", state.claw + "/" + MAX_UP, "更容易钩中", "claw"),
       upRow("炸药", state.bombs + "/" + MAX_BOMB, "炸开瞄准方向的一片矿", "bomb")
     );
+    shopNoteEl.textContent = duo.playing ? "可以不买。矿按两人里较高的幸运来。" : "这些升级都可以不买。";
+    if (!duo.playing) {
+      shopWaitEl.hidden = true;
+      nextBtn.textContent = "下一关";
+    } else refreshShopWait();
   }
 
   function buy(key) {
@@ -792,6 +897,7 @@ function buzz(ms) {
     popScore();
     syncHud();
     renderShop();
+    if (duo.playing) duoAfterBuy(key);
   }
 
   function spawnFloat(x, y, text, color) {
@@ -986,6 +1092,10 @@ function buzz(ms) {
   }
 
   function onHit(item) {
+    if (duo.playing) {
+      duoHit(item);
+      return;
+    }
     const p = itemPos(item);
     const dx = p.x - view.pivot.x;
     const dy = p.y - view.pivot.y;
@@ -1016,12 +1126,14 @@ function buzz(ms) {
 
   function shoot() {
     if (state.mode !== "play") return;
+    if (duo.paused) return;
     if (hook.phase !== "swing") return;
     if (state.ending || state.shopQueued) return;
     if (!items.some((it) => it.alive)) return;
     state.taught = true;
     hook.phase = "extend";
     soundShoot();
+    if (duo.playing) sendHook();
   }
 
   function distToRay(px, py) {
@@ -1036,6 +1148,10 @@ function buzz(ms) {
   }
 
   function useBomb() {
+    if (duo.playing) {
+      duoBomb();
+      return;
+    }
     if (state.mode !== "play" || state.ending || state.shopQueued) return;
     if (state.bombs <= 0) {
       if (state.time >= state.bombHintAt) {
@@ -1090,8 +1206,9 @@ function buzz(ms) {
   }
 
   function updateHook(dt) {
+    if (hook.phase === "hold") return;
     if (hook.phase === "swing") {
-      const max = TUNING.maxAngle;
+      const max = duo.playing ? 1.35 : TUNING.maxAngle;
       const edge = Math.min(TUNING.swingBrake, max * 0.3);
       const fromEnd = max - Math.abs(hook.angle);
       let speed = TUNING.swingSpeed;
@@ -1145,11 +1262,19 @@ function buzz(ms) {
       if (hook.length <= restLength()) {
         hook.length = restLength();
         const held = hook.item;
+        if (duo.playing && held && held.alive && held.claim === "pending") {
+          hook.phase = "hold";
+          return;
+        }
         hook.item = null;
         hook.phase = "swing";
         if (held && held.alive) {
-          const tip = hookTip();
-          collectItem(held, clamp(tip.x + 46, 40, view.w - 40), tip.y + 22, false);
+          if (duo.playing) {
+            if (held.claim === "locked") duoFinish(held);
+          } else {
+            const tip = hookTip();
+            collectItem(held, clamp(tip.x + 46, 40, view.w - 40), tip.y + 22, false);
+          }
         }
       }
     }
@@ -1201,9 +1326,22 @@ function buzz(ms) {
     if (state.bannerT > 0 && state.mode === "play") state.bannerT -= dt;
     if (state.aimFlash > 0) state.aimFlash -= dt;
     state.shake = Math.max(0, state.shake - dt * 22);
-    updateHook(dt);
+    if (duo.playing) {
+      if (!duo.paused) {
+        const savedPivot = view.pivot;
+        view.pivot = seatPivot(mySeat());
+        updateHook(dt);
+        view.pivot = savedPivot;
+        updatePeer(dt);
+        maybeShopDuo(dt);
+      }
+      duoTick(dt);
+    } else {
+      updateHook(dt);
+      if (duo.active) duoTick(dt);
+      else maybeShop(dt);
+    }
     updateFx(dt);
-    maybeShop(dt);
   }
 
   function roundRect(x, y, w, h, r) {
@@ -1392,47 +1530,58 @@ function drawBag(it, x, y, r) {
     else drawTnt(it, x, y, r);
   }
 
-  function drawRope() {
-    const dirx = Math.sin(hook.angle);
-    const diry = Math.cos(hook.angle);
+  function drawRope(h, pivot, tone) {
+    const hh = h || hook;
+    const pv = pivot || view.pivot;
+    const cool = tone === "b";
+    const dirx = Math.sin(hh.angle);
+    const diry = Math.cos(hh.angle);
     const hs = Math.min(1.2, view.scale);
-    const x1 = view.pivot.x + dirx * (view.wheelR * 0.72);
-    const y1 = view.pivot.y + diry * (view.wheelR * 0.72);
-    const reach = Math.max(view.wheelR + 2, hook.length - 16 * hs);
-    const x2 = view.pivot.x + dirx * reach;
-    const y2 = view.pivot.y + diry * reach;
+    const x1 = pv.x + dirx * (view.wheelR * 0.72);
+    const y1 = pv.y + diry * (view.wheelR * 0.72);
+    const reach = Math.max(view.wheelR + 2, hh.length - 16 * hs);
+    const x2 = pv.x + dirx * reach;
+    const y2 = pv.y + diry * reach;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
-    ctx.strokeStyle = "#4a2f1a";
+    ctx.strokeStyle = cool ? "#24323c" : "#4a2f1a";
     ctx.lineWidth = 4.4;
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
-    ctx.strokeStyle = "#d2b07a";
+    ctx.strokeStyle = cool ? "#9eb6c6" : "#d2b07a";
     ctx.lineWidth = 2;
     ctx.stroke();
   }
 
-  function drawHook() {
-    const tip = hookTip();
+  function drawHook(h, pivot, tone) {
+    const hh = h || hook;
+    const tip = hookTip(hh, pivot);
     const hs = Math.min(1.2, view.scale);
-    const closing = hook.item ? 1 - clamp(hook.bite / TUNING.bite, 0, 1) : 0;
+    const closing = hh.item ? 1 - clamp((hh.bite || 0) / TUNING.bite, 0, 1) : 0;
     const spread = 0.98 - closing * 0.62;
     ctx.save();
     ctx.translate(tip.x, tip.y);
-    ctx.rotate(-hook.angle);
+    ctx.rotate(-hh.angle);
     ctx.scale(hs, hs);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const grad = ctx.createLinearGradient(-6, -18, 8, 16);
-    grad.addColorStop(0, "#f7f9fc");
-    grad.addColorStop(0.45, "#c5ced8");
-    grad.addColorStop(1, "#66707c");
+    if (tone === "b") {
+      grad.addColorStop(0, "#fff6d4");
+      grad.addColorStop(0.45, "#f0c56a");
+      grad.addColorStop(1, "#8a5a16");
+      ctx.fillStyle = "#ffe7ad";
+    } else {
+      grad.addColorStop(0, "#f7f9fc");
+      grad.addColorStop(0.45, "#c5ced8");
+      grad.addColorStop(1, "#66707c");
+      ctx.fillStyle = "#dfe5ec";
+    }
     ctx.strokeStyle = grad;
-    ctx.fillStyle = "#dfe5ec";
     ctx.lineWidth = 3.3;
     ctx.beginPath();
     ctx.moveTo(0, -16);
@@ -1489,9 +1638,10 @@ function drawBag(it, x, y, r) {
     ctx.fillRect(w - 18, 0, 3, y2);
   }
 
-  function drawWheel() {
-    const x = view.pivot.x;
-    const y = view.pivot.y;
+  function drawWheel(px, py, spin, tone) {
+    const x = px == null ? view.pivot.x : px;
+    const y = py == null ? view.pivot.y : py;
+    const sp = spin == null ? hook.spin : spin;
     const r = view.wheelR;
     ctx.fillStyle = "#6b4e30";
     ctx.fillRect(x - 3.5, view.deckSurface - 2, 7, y - view.deckSurface + 2);
@@ -1499,8 +1649,8 @@ function drawBag(it, x, y, r) {
     ctx.translate(x, y);
     const g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, 2, 0, 0, r);
     g.addColorStop(0, "#f3e0b4");
-    g.addColorStop(0.55, "#b18445");
-    g.addColorStop(1, "#5c3b1c");
+    g.addColorStop(0.55, tone === "b" ? "#d7b56a" : "#b18445");
+    g.addColorStop(1, tone === "b" ? "#6a5428" : "#5c3b1c");
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -1509,7 +1659,7 @@ function drawBag(it, x, y, r) {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.save();
-    ctx.rotate(hook.spin);
+    ctx.rotate(sp);
     ctx.strokeStyle = "#3a2614";
     ctx.lineWidth = 1.6;
     for (let i = 0; i < 4; i++) {
@@ -1527,15 +1677,25 @@ function drawBag(it, x, y, r) {
     ctx.restore();
   }
 
-  function drawMiner() {
+  function drawMiner(mx, my, style) {
     const sc = view.sc;
-    const x = view.miner.x;
-    const y = view.miner.y;
-    const lx = (view.lever.x - x) / sc;
-    const ly = (view.lever.y - y) / sc;
+    const x = mx == null ? view.miner.x : mx;
+    const y = my == null ? view.miner.y : my;
+    const flip = !!(style && style.flip);
+    let lx;
+    let ly;
+    if (style && style.wheelX != null) {
+      const dx = (style.wheelX - x) / sc;
+      const dy = ((style.wheelY == null ? view.pivot.y : style.wheelY) - y) / sc;
+      lx = flip ? -dx : dx;
+      ly = dy;
+    } else {
+      lx = (view.lever.x - x) / sc;
+      ly = (view.lever.y - y) / sc;
+    }
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(sc, sc);
+    ctx.scale(flip ? -sc : sc, sc);
     ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.beginPath();
     ctx.ellipse(2, 2, 16, 4, 0, 0, Math.PI * 2);
@@ -1556,8 +1716,8 @@ function drawBag(it, x, y, r) {
     ctx.fill();
     roundRect(-12, -40, 24, 26, 6);
     const jacket = ctx.createLinearGradient(-12, -40, 12, -14);
-    jacket.addColorStop(0, "#8d4e34");
-    jacket.addColorStop(1, "#5a2d1c");
+    jacket.addColorStop(0, style && style.j0 ? style.j0 : "#8d4e34");
+    jacket.addColorStop(1, style && style.j1 ? style.j1 : "#5a2d1c");
     ctx.fillStyle = jacket;
     ctx.fill();
     ctx.lineWidth = 1;
@@ -1596,22 +1756,37 @@ function drawBag(it, x, y, r) {
     ctx.fillStyle = "#c4895c";
     ctx.fill();
     ctx.restore();
+    if (style && style.badge) {
+      ctx.save();
+      ctx.font = "700 " + Math.round(13 * Math.max(0.8, view.sc)) + "px " + FONT;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(16,9,5,0.75)";
+      const by = y - 62 * view.sc;
+      ctx.strokeText(style.badge, x, by);
+      ctx.fillStyle = style.me ? "#ffe7ad" : "#e7d3b4";
+      ctx.fillText(style.badge, x, by);
+      ctx.restore();
+    }
   }
 
-  function drawAim() {
+  function drawAim(h, pivot) {
+    const hh = h || hook;
+    const pv = pivot || view.pivot;
     if (state.aimFlash <= 0) return;
     const a = clamp(state.aimFlash / 0.28, 0, 1);
-    const dirx = Math.sin(hook.angle);
-    const diry = Math.cos(hook.angle);
-    const len = Math.max(view.mine.h * 0.92, hook.length);
+    const dirx = Math.sin(hh.angle);
+    const diry = Math.cos(hh.angle);
+    const len = Math.max(view.mine.h * 0.92, hh.length);
     ctx.save();
     ctx.globalAlpha = a * 0.75;
     ctx.strokeStyle = "#ffd089";
     ctx.setLineDash([5, 7]);
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(view.pivot.x + dirx * restLength(), view.pivot.y + diry * restLength());
-    ctx.lineTo(view.pivot.x + dirx * len, view.pivot.y + diry * len);
+    ctx.moveTo(pv.x + dirx * restLength(), pv.y + diry * restLength());
+    ctx.lineTo(pv.x + dirx * len, pv.y + diry * len);
     ctx.stroke();
     ctx.restore();
   }
@@ -1680,12 +1855,14 @@ function drawFloats() {
       const alpha = 0.45 + Math.sin(state.time * 3) * 0.25;
       ctx.globalAlpha = alpha;
       ctx.font = "600 " + Math.round(16 * Math.min(view.scale, 1.2)) + "px " + FONT;
-      const y = view.pivot.y + restLength() + 28;
+      const pivot = duo.playing ? seatPivot(mySeat()) : view.pivot;
+      const y = pivot.y + restLength() + 28;
+      const x = duo.playing ? pivot.x : view.w / 2;
       ctx.lineWidth = 4;
       ctx.strokeStyle = "rgba(16,9,5,0.7)";
-      ctx.strokeText("点按放钩", view.w / 2, y);
+      ctx.strokeText("点按放钩", x, y);
       ctx.fillStyle = "#f6e6c8";
-      ctx.fillText("点按放钩", view.w / 2, y);
+      ctx.fillText("点按放钩", x, y);
       ctx.globalAlpha = 1;
     }
   }
@@ -1741,18 +1918,24 @@ function drawFloats() {
       drawItem(it, p.x, p.y, p.r);
     }
 
-    drawAim();
-    drawRope();
-    if (hook.item && hook.item.alive) {
-      const p = heldDrawPos(hook.item);
-      drawShadow(p.x, p.y, p.r);
-      drawItem(hook.item, p.x, p.y, p.r);
+    if (duo.playing) drawDuoRigs();
+    else {
+      drawAim();
+      drawRope();
+      if (hook.item && hook.item.alive) {
+        const p = heldDrawPos(hook.item);
+        drawShadow(p.x, p.y, p.r);
+        drawItem(hook.item, p.x, p.y, p.r);
+      }
+      drawHook();
     }
-    drawHook();
     drawWorldFx();
     drawDeck();
-    drawMiner();
-    drawWheel();
+    if (duo.playing) drawDuoCast();
+    else {
+      drawMiner();
+      drawWheel();
+    }
     drawFloats();
     drawCopy();
     ctx.restore();
@@ -1797,6 +1980,10 @@ function drawFloats() {
     startBtn.addEventListener("click", startPlay);
     nextBtn.addEventListener("click", nextLevel);
     endBtn.addEventListener("click", () => {
+      if (duo.playing) {
+        duoRequestEnd();
+        return;
+      }
       if (state.mode !== "play" || state.ending || state.shopQueued) return;
       state.ending = true;
       syncHud();
@@ -1807,6 +1994,7 @@ function drawFloats() {
       if (state.mode === "confirm") return;
       state.prevMode = state.mode;
       state.mode = "confirm";
+      confirmLede.textContent = duo.playing ? "两人的分数和升级都会清零。" : "本局得分会清零。";
       showOverlay("confirm");
       syncHud();
     });
@@ -1816,9 +2004,48 @@ function drawFloats() {
       else showOverlay(state.mode);
       syncHud();
     });
-    confirmOk.addEventListener("click", newRun);
+    confirmOk.addEventListener("click", () => {
+      if (!duo.active) {
+        newRun();
+        return;
+      }
+      if (duo.role === "host") hostReset();
+      else {
+        netSend({ t: "reset" });
+        const back = state.prevMode === "shop" ? "shop" : "play";
+        state.mode = back;
+        if (back === "play") hideOverlay();
+        else showOverlay("shop");
+        syncHud();
+      }
+    });
+    duoBtn.addEventListener("click", showDuoMenu);
+    createRoomBtn.addEventListener("click", duoCreate);
+    joinRoomBtn.addEventListener("click", duoJoinFromInput);
+    duoBackBtn.addEventListener("click", () => {
+      state.mode = "title";
+      showOverlay("title");
+      syncHud();
+    });
+    roomBackBtn.addEventListener("click", duoLeave);
+    joinBackBtn.addEventListener("click", duoLeave);
+    dropBackBtn.addEventListener("click", duoLeave);
+    dropRetryBtn.addEventListener("click", duoRetry);
+    copyLinkBtn.addEventListener("click", copyRoomLink);
+    joinCodeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        duoJoinFromInput();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      if (duo.active) netSend({ t: "bye" });
+    });
     window.addEventListener("keydown", (e) => {
       if (e.repeat) return;
+      const tag = e.target && e.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
       unlockAudio();
       const onButton = e.target && e.target.tagName === "BUTTON";
       if (e.code === "Space") {
@@ -1840,6 +2067,1454 @@ function drawFloats() {
     document.addEventListener("visibilitychange", () => { last = performance.now(); });
   }
 
+  function mySeat() {
+    return duo.seat === "b" ? "b" : "a";
+  }
+
+  function otherSeat() {
+    return mySeat() === "a" ? "b" : "a";
+  }
+
+  function seatOf(from) {
+    if (from && from === duo.id) return mySeat();
+    if (from && duo.peerId && from === duo.peerId) return otherSeat();
+    return "";
+  }
+
+  function seatPivot(seat) {
+    const m = view.mine;
+    const nx = seat === "b" ? 0.74 : 0.26;
+    return { x: m.x + m.w * nx, y: view.pivot.y };
+  }
+
+  function freshStats() {
+    return { score: 0, earned: 0, pull: 0, luck: 0, claw: 0, bombs: 1, ready: 0, rev: 0 };
+  }
+
+  function sane(v, lo, hi, fallback) {
+    const n = Number(v);
+    if (!isFinite(n)) return fallback;
+    if (n < lo) return lo;
+    if (n > hi) return hi;
+    return n;
+  }
+
+  function readSeat(seat) {
+    if (seat === mySeat()) {
+      return {
+        score: state.score,
+        earned: state.levelEarned,
+        pull: state.pull,
+        luck: state.luck,
+        claw: state.claw,
+        bombs: state.bombs,
+        ready: duo.ready ? 1 : 0,
+        rev: duo.rev,
+      };
+    }
+    const s = duo.stats;
+    return {
+      score: s.score || 0,
+      earned: s.earned || 0,
+      pull: s.pull || 0,
+      luck: s.luck || 0,
+      claw: s.claw || 0,
+      bombs: s.bombs == null ? 1 : s.bombs,
+      ready: s.ready ? 1 : 0,
+      rev: s.rev || 0,
+    };
+  }
+
+  function writeSeat(seat, s) {
+    if (!s) return;
+    if (seat === mySeat()) {
+      if (s.score != null) state.score = s.score;
+      if (s.earned != null) state.levelEarned = s.earned;
+      if (s.pull != null) state.pull = s.pull;
+      if (s.luck != null) state.luck = s.luck;
+      if (s.claw != null) state.claw = s.claw;
+      if (s.bombs != null) state.bombs = s.bombs;
+      if (s.ready != null) duo.ready = !!s.ready;
+      if (s.rev != null && s.rev > duo.rev) duo.rev = s.rev;
+      state.targetHit = state.target > 0 && state.levelEarned >= state.target;
+      return;
+    }
+    if (s.score != null) duo.stats.score = s.score;
+    if (s.earned != null) duo.stats.earned = s.earned;
+    if (s.pull != null) duo.stats.pull = s.pull;
+    if (s.luck != null) duo.stats.luck = s.luck;
+    if (s.claw != null) duo.stats.claw = s.claw;
+    if (s.bombs != null) duo.stats.bombs = s.bombs;
+    if (s.ready != null) duo.stats.ready = s.ready ? 1 : 0;
+    if (s.rev != null) duo.stats.rev = s.rev;
+  }
+
+  function cleanSeat(s, prev) {
+    const base = prev || freshStats();
+    if (!s) return base;
+    return {
+      score: Math.round(sane(s.score, 0, 99999999, base.score)),
+      earned: Math.round(sane(s.earned, 0, 99999999, base.earned)),
+      pull: Math.round(sane(s.pull, 0, MAX_UP, base.pull)),
+      luck: Math.round(sane(s.luck, 0, MAX_UP, base.luck)),
+      claw: Math.round(sane(s.claw, 0, MAX_UP, base.claw)),
+      bombs: Math.round(sane(s.bombs, 0, MAX_BOMB, base.bombs)),
+      ready: s.ready ? 1 : 0,
+      rev: sane(s.rev, 0, 1e9, base.rev || 0),
+    };
+  }
+
+  function canonDist(it, nx, ny) {
+    const dx = (it.nx - nx) * 340;
+    const dy = (it.ny - ny) * 460;
+    return Math.hypot(dx, dy);
+  }
+
+  function normCode(s) {
+    const raw = String(s || "").trim();
+    const found = raw.match(/room=([A-Za-z0-9]+)/i);
+    const src = found ? found[1] : raw;
+    return src.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, "").slice(0, 4);
+  }
+
+  function roomQuery() {
+    try { return new URLSearchParams(location.search).get("room") || ""; }
+    catch (err) { return ""; }
+  }
+
+  function makeCode() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(4);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    else for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+    let out = "";
+    for (let i = 0; i < 4; i++) out += alphabet[bytes[i] % alphabet.length];
+    return out;
+  }
+
+  function playerId() {
+    if (duo.id) return duo.id;
+    let id = "";
+    try { id = sessionStorage.getItem("gminer-pid") || ""; } catch (err) { id = ""; }
+    if (!/^p[a-z0-9]{5,}$/.test(id)) {
+      id = "p" + Math.random().toString(36).slice(2, 8);
+      try { sessionStorage.setItem("gminer-pid", id); } catch (err) { /* ignore */ }
+    }
+    duo.id = id;
+    return id;
+  }
+
+  function linkFor(code) {
+    if (window.GMNet && GMNet.roomURL) return GMNet.roomURL(code);
+    return location.origin + location.pathname + "?room=" + code;
+  }
+
+  function historyReplace(code) {
+    try {
+      const u = new URL(location.href);
+      if (code) u.searchParams.set("room", code);
+      else u.searchParams.delete("room");
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+    } catch (err) { /* ignore */ }
+  }
+
+  function netSend(obj) {
+    if (!duo.link || !obj) return false;
+    return duo.link.send(obj);
+  }
+
+  function round3(n) {
+    return Math.round((Number(n) || 0) * 1000) / 1000;
+  }
+
+  function packItems() {
+    return items.slice(0, 20).map((it) => ({
+      id: it.id,
+      kind: it.kind,
+      tier: it.tier,
+      weight: it.weight,
+      r: it.r,
+      value: it.value,
+      nx: round3(it.nx),
+      ny: round3(it.ny),
+      seed: it.seed | 0,
+      rot: round3(it.rot),
+      alive: it.alive ? 1 : 0,
+      owner: it.owner || "",
+    }));
+  }
+
+  function inflateItem(it) {
+    const n = it.kind === "stone" ? 8 : it.tier === "l" ? 9 : 7;
+    const owner = it.owner === "a" || it.owner === "b" ? it.owner : "";
+    return {
+      id: it.id | 0,
+      kind: it.kind || "gold",
+      tier: it.tier || "m",
+      weight: Number(it.weight) || 1,
+      r: Number(it.r) || 16,
+      value: it.value | 0,
+      nx: clamp(Number(it.nx) || 0.5, 0.02, 0.98),
+      ny: clamp(Number(it.ny) || 0.5, 0.02, 0.98),
+      seed: it.seed | 0,
+      rot: Number(it.rot) || 0,
+      alive: !!it.alive,
+      hooked: !!owner,
+      owner: owner,
+      claim: "",
+      shape: makeShape((it.seed | 0) || 1, n),
+    };
+  }
+
+  function relinkOwned() {
+    remote.item = null;
+    for (const it of items) {
+      if (!it.alive || !it.owner) continue;
+      it.hooked = true;
+      if (it.owner === otherSeat()) remote.item = it;
+      if (it.owner === mySeat() && !hook.item) {
+        it.claim = "locked";
+        hook.item = it;
+        hook.phase = "retract";
+        hook.length = Math.max(restLength() + 24, view.mine.h * 0.42);
+      }
+    }
+  }
+
+  function relinkRemote() {
+    let found = null;
+    for (const it of items) {
+      if (it.alive && it.owner === otherSeat()) found = it;
+    }
+    remote.item = found;
+  }
+
+  function unpackItems(list) {
+    const mine = (list || []).slice(0, 20).map(inflateItem).filter((it) => it.id > 0);
+    if (!mine.length) return false;
+    const same = mine.length === items.length && mine.every((it, i) => items[i] && items[i].id === it.id);
+    if (!same) {
+      items = mine;
+      let maxId = 1;
+      for (const it of items) if (it.id >= maxId) maxId = it.id + 1;
+      seq = Math.max(seq, maxId);
+      hook.item = null;
+      hook.phase = "swing";
+      hook.angle = -0.5;
+      hook.length = restLength();
+      remote.item = null;
+      remote.angle = 0.5;
+      remote.dir = -1;
+      remote.phase = "swing";
+      remote.length = restLength();
+      floats.length = 0;
+      parts.length = 0;
+      waves.length = 0;
+      duo.seenPay = {};
+      duo.queue = false;
+      duo.pendingClaim = null;
+      state.ending = false;
+      state.bannerT = 1.25;
+      relinkOwned();
+      return true;
+    }
+    for (let i = 0; i < mine.length; i++) {
+      const src = mine[i];
+      const it = items[i];
+      const pending = it.claim === "pending" && hook.item === it;
+      if (!src.alive) {
+        it.alive = false;
+        it.hooked = false;
+        it.owner = "";
+        it.claim = "";
+        if (hook.item === it) {
+          hook.item = null;
+          if (hook.phase === "hold" || hook.phase === "bite") hook.phase = "swing";
+          else if (hook.phase !== "swing") hook.phase = "retract";
+        }
+        if (remote.item === it) remote.item = null;
+        continue;
+      }
+      if (pending && src.owner !== otherSeat()) {
+        if (src.owner === mySeat()) it.claim = "locked";
+        continue;
+      }
+      if (src.owner === otherSeat() && hook.item === it) {
+        hook.item = null;
+        it.claim = "";
+        if (hook.phase !== "swing") hook.phase = "retract";
+        spawnFloat(seatPivot(mySeat()).x, seatPivot(mySeat()).y + 72, "没抢到", "#ffd0b0");
+      }
+      if (!pending) {
+        it.owner = src.owner || "";
+        it.hooked = !!it.owner;
+      }
+    }
+    relinkRemote();
+    return false;
+  }
+
+  function sendSnap(bonus) {
+    if (duo.role !== "host") return;
+    if (bonus) duo.lastBonus = bonus;
+    netSend({
+      t: "snap",
+      mode: state.mode === "shop" ? "shop" : (duo.playing ? "play" : "wait"),
+      level: state.level,
+      target: state.target,
+      ending: state.ending ? 1 : 0,
+      bonus: duo.lastBonus || { a: 0, b: 0 },
+      a: readSeat("a"),
+      b: readSeat("b"),
+      items: packItems(),
+    });
+  }
+
+  function sendHook() {
+    if (!duo.playing) return;
+    const h = Math.max(1, view.mine.h);
+    netSend({
+      t: "hook",
+      angle: round3(hook.angle),
+      norm: round3(hook.length / h),
+      phase: hook.phase,
+      dir: hook.dir,
+      spin: round3(hook.spin % 6.2832),
+      item: hook.item && hook.item.alive ? hook.item.id : 0,
+    });
+  }
+
+  function saveSession() {
+    if (!duo.active || !duo.code) return;
+    try {
+      const data = {
+        v: 1,
+        role: duo.role,
+        code: duo.code,
+        peerId: duo.peerId,
+        playing: duo.playing ? 1 : 0,
+        level: state.level,
+        target: state.target,
+        mode: state.mode === "shop" ? "shop" : (duo.playing ? "play" : "wait"),
+        bonusDone: duo.bonusDone ? 1 : 0,
+        bonus: duo.lastBonus,
+        a: readSeat("a"),
+        b: readSeat("b"),
+        items: duo.playing ? packItems() : null,
+      };
+      sessionStorage.setItem("gminer-duo", JSON.stringify(data));
+    } catch (err) { /* ignore */ }
+  }
+
+  function announce() {
+    if (!duo.active) return;
+    if (duo.role === "host") {
+      netSend({ t: "hi", role: "host" });
+      if (duo.playing) sendSnap();
+    } else netSend({ t: "join", role: "guest" });
+  }
+
+  function connectNet() {
+    if (duo.link) {
+      duo.link.stop();
+      duo.link = null;
+    }
+    duo.id = playerId();
+    if (!window.GMNet || !window.MiniMQTT) {
+      duo.online = false;
+      refreshDuoChrome();
+      return;
+    }
+    try {
+      duo.link = GMNet.start({
+        code: duo.code,
+        id: duo.id,
+        onStatus: (s) => {
+          const up = s === "online";
+          if (up && !duo.online) duo.onlineAt = performance.now();
+          duo.online = up;
+          refreshDuoChrome();
+          if (up) announce();
+        },
+        onLink: () => announce(),
+        onPeer: () => {},
+        onMessage: (msg) => onNetMessage(msg),
+      });
+    } catch (err) {
+      duo.online = false;
+      refreshDuoChrome();
+    }
+  }
+
+  function refreshDuoChrome() {
+    if (!netLine) return;
+    if (!duo.active) {
+      netLine.hidden = true;
+      scoreK.textContent = "得分";
+      return;
+    }
+    netLine.hidden = false;
+    scoreK.textContent = duo.playing ? "我" : "得分";
+    let text = "双人 · 正在连接";
+    let warn = false;
+    if (!duo.online) text = "双人 · 正在连接";
+    else if (duo.met && !duo.peerOn) {
+      text = "双人 · 对方已断开";
+      warn = true;
+    } else if (!duo.peerOn) text = duo.role === "host" ? "双人 · 等待对方" : "双人 · 正在加入";
+    else text = "双人 · 已连接";
+    netLine.textContent = text;
+    netLine.classList.toggle("warn", warn);
+    if (state.mode === "room") {
+      roomStatusEl.textContent = !duo.online ? "正在连接…" : (duo.peerOn ? "对方已加入" : "已连接，等对方加入");
+    }
+    if (state.mode === "join") {
+      const waited = duo.onlineAt && performance.now() - duo.onlineAt > 8000;
+      if (!duo.online) joinStatusEl.textContent = "正在连接…";
+      else if (duo.peerOn) joinStatusEl.textContent = "已连上，马上开始";
+      else if (waited) joinStatusEl.textContent = "还没有人。让对方先创建这个房间。";
+      else joinStatusEl.textContent = "已连接，等待房间…";
+    }
+    if (state.mode === "drop") {
+      dropStatusEl.textContent = duo.online ? "线还在，等对方回来" : "正在重试连接…";
+    }
+  }
+
+  function refreshShopWait() {
+    if (!shopWaitEl) return;
+    if (!duo.playing || state.mode !== "shop") {
+      if (!duo.playing) {
+        shopWaitEl.hidden = true;
+        nextBtn.textContent = "下一关";
+      }
+      return;
+    }
+    shopWaitEl.hidden = false;
+    if (duo.ready && duo.stats.ready) shopWaitEl.textContent = "两人都好了，马上开始";
+    else if (duo.stats.ready) shopWaitEl.textContent = "对方已准备";
+    else if (duo.ready) shopWaitEl.textContent = "等待对方";
+    else shopWaitEl.textContent = "买完后点准备，两人都准备才进下一关";
+    nextBtn.textContent = duo.ready ? "取消准备" : "准备好了";
+  }
+
+  function showDuoMenu() {
+    if (duo.active) return;
+    unlockAudio();
+    joinErr.hidden = true;
+    joinErr.textContent = "";
+    state.mode = "duo";
+    showOverlay("duo");
+    syncHud();
+    live("双人");
+  }
+
+  function showRoom() {
+    roomCodeEl.textContent = duo.code;
+    roomLinkInput.value = linkFor(duo.code);
+    state.mode = "room";
+    showOverlay("room");
+    refreshDuoChrome();
+    syncHud();
+    live("房间 " + duo.code);
+  }
+
+  function showJoin(code) {
+    joinShowEl.textContent = code;
+    state.mode = "join";
+    showOverlay("join");
+    refreshDuoChrome();
+    syncHud();
+    live("加入 " + code);
+  }
+
+  function duoCreate() {
+    unlockAudio();
+    duo.active = true;
+    duo.role = "host";
+    duo.seat = "a";
+    duo.code = makeCode();
+    duo.id = playerId();
+    duo.playing = false;
+    duo.met = false;
+    duo.peerOn = false;
+    duo.peerId = "";
+    duo.paused = false;
+    showRoom();
+    historyReplace(duo.code);
+    saveSession();
+    connectNet();
+  }
+
+  function duoJoinFromInput() {
+    const code = normCode(joinCodeInput.value);
+    if (code.length !== 4) {
+      joinErr.hidden = false;
+      joinErr.textContent = "房间码是 4 位";
+      return;
+    }
+    joinErr.hidden = true;
+    startGuest(code);
+  }
+
+  function startGuest(code) {
+    unlockAudio();
+    duo.active = true;
+    duo.role = "guest";
+    duo.seat = "b";
+    duo.code = code;
+    duo.id = playerId();
+    duo.playing = false;
+    duo.met = false;
+    duo.peerOn = false;
+    duo.peerId = "";
+    duo.paused = false;
+    if (!items.length) beginLevel(false);
+    showJoin(code);
+    historyReplace(code);
+    saveSession();
+    connectNet();
+  }
+
+  function duoLeave() {
+    try { netSend({ t: "bye" }); } catch (err) { /* already leaving */ }
+    if (duo.link) duo.link.stop();
+    duo.link = null;
+    duo.active = false;
+    duo.playing = false;
+    duo.paused = false;
+    duo.met = false;
+    duo.peerOn = false;
+    duo.peerId = "";
+    duo.role = "";
+    duo.tgt = null;
+    try { sessionStorage.removeItem("gminer-duo"); } catch (err) { /* ignore */ }
+    historyReplace("");
+    newRun();
+  }
+
+  function duoRetry() {
+    dropStatusEl.textContent = "正在重试…";
+    if (duo.link) duo.link.kick();
+    else connectNet();
+    announce();
+  }
+
+  function clearDrop() {
+    duo.paused = false;
+    let back = duo.prevMode || (duo.playing ? "play" : "room");
+    if (back === "drop" || back === "confirm") back = duo.playing ? "play" : "room";
+    state.mode = back;
+    if (back === "play") hideOverlay();
+    else if (back === "shop") showOverlay("shop");
+    else if (back === "room") showOverlay("room");
+    else if (back === "join") showOverlay("join");
+    else hideOverlay();
+    syncHud();
+  }
+
+  function markPeerGone() {
+    if (!duo.met || !duo.active) {
+      duo.peerOn = false;
+      refreshDuoChrome();
+      return;
+    }
+    if (duo.byeTimer) return;
+    duo.byeTimer = setTimeout(() => {
+      duo.byeTimer = 0;
+      if (!duo.active || !duo.met) return;
+      if (duo.peerSeen && performance.now() - duo.peerSeen < 1600) return;
+      duo.peerOn = false;
+      duo.paused = true;
+      if (state.mode !== "drop") {
+        duo.prevMode = state.mode === "confirm" ? (state.prevMode || "play") : state.mode;
+        state.mode = "drop";
+        showOverlay("drop");
+        live("对方已断开");
+      }
+      syncHud();
+    }, 1400);
+  }
+
+  function touchPeer(from) {
+    if (!from || from === duo.id) return;
+    if (duo.peerId && from !== duo.peerId) return;
+    if (duo.byeTimer) {
+      clearTimeout(duo.byeTimer);
+      duo.byeTimer = 0;
+    }
+    duo.peerSeen = performance.now();
+    const back = !duo.peerOn;
+    duo.peerOn = true;
+    if (duo.peerId) duo.met = true;
+    if (back && state.mode === "drop") clearDrop();
+    if (back) refreshDuoChrome();
+  }
+
+  function watchPeer() {
+    if (!duo.active || !duo.met || !duo.peerOn || !duo.peerSeen) return;
+    if (performance.now() - duo.peerSeen > 6500) markPeerGone();
+  }
+
+  function copyRoomLink() {
+    const url = linkFor(duo.code);
+    roomLinkInput.value = url;
+    const done = () => {
+      copyLinkBtn.textContent = "已复制";
+      setTimeout(() => { copyLinkBtn.textContent = "复制链接"; }, 1400);
+    };
+    const fallback = () => {
+      roomLinkInput.focus();
+      roomLinkInput.select();
+      try { document.execCommand("copy"); } catch (err) { /* manual copy still works */ }
+      done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(fallback);
+    } else fallback();
+  }
+
+  function withGenLuck(luck, fn) {
+    const prev = state.luck;
+    state.luck = luck;
+    try { fn(); }
+    finally { state.luck = prev; }
+  }
+
+  function hostStart() {
+    state.score = 0;
+    state.level = 1;
+    state.pull = 0;
+    state.luck = 0;
+    state.claw = 0;
+    state.bombs = 1;
+    state.taught = false;
+    duo.stats = freshStats();
+    duo.ready = false;
+    duo.rev = 1;
+    duo.bonusDone = false;
+    duo.lastBonus = { a: 0, b: 0 };
+    duo.playing = true;
+    duo.paused = false;
+    duo.met = true;
+    beginLevel(false);
+    remote.angle = 0.55;
+    remote.dir = -1;
+    remote.phase = "swing";
+    remote.item = null;
+    remote.length = restLength();
+    state.mode = "play";
+    state.bannerT = 1.35;
+    hideOverlay();
+    syncHud();
+    live("第 1 关");
+    sendSnap();
+    saveSession();
+  }
+
+  function hostReset() {
+    hostStart();
+  }
+
+  function hostOpenShop() {
+    if (duo.role !== "host" || state.mode === "shop") return;
+    const a = readSeat("a");
+    const b = readSeat("b");
+    const bonus = { a: 0, b: 0 };
+    if (!duo.bonusDone && state.target > 0) {
+      if (a.earned >= state.target) bonus.a = Math.round(state.target * 0.2);
+      if (b.earned >= state.target) bonus.b = Math.round(state.target * 0.2);
+      a.score += bonus.a;
+      b.score += bonus.b;
+      writeSeat("a", a);
+      writeSeat("b", b);
+      duo.bonusDone = true;
+    }
+    duo.lastBonus = bonus;
+    state.bonus = bonus[mySeat()] || 0;
+    state.mode = "shop";
+    state.ending = false;
+    duo.ready = false;
+    duo.stats.ready = 0;
+    duo.queue = false;
+    soundChord();
+    renderShop();
+    showOverlay("shop");
+    syncHud();
+    live("商店");
+    sendSnap(bonus);
+    saveSession();
+  }
+
+  function hostNext() {
+    if (duo.role !== "host" || state.mode !== "shop") return;
+    duo.ready = false;
+    duo.stats.ready = 0;
+    duo.bonusDone = false;
+    duo.stats.earned = 0;
+    const luck = Math.max(state.luck || 0, duo.stats.luck || 0);
+    withGenLuck(luck, () => beginLevel(true));
+    duo.playing = true;
+    state.mode = "play";
+    state.bannerT = 1.35;
+    remote.angle = 0.55;
+    remote.phase = "swing";
+    remote.item = null;
+    hideOverlay();
+    syncHud();
+    live("第 " + state.level + " 关");
+    sendSnap({ a: 0, b: 0 });
+    saveSession();
+  }
+
+  function enterPlay() {
+    duo.playing = true;
+    duo.ready = false;
+    duo.paused = false;
+    if (state.mode === "drop" || state.mode === "confirm") return;
+    state.mode = "play";
+    hideOverlay();
+    live("第 " + state.level + " 关");
+  }
+
+  function enterShop(msg) {
+    duo.playing = true;
+    duo.paused = false;
+    state.mode = "shop";
+    state.ending = false;
+    duo.ready = false;
+    state.bonus = (msg.bonus && msg.bonus[mySeat()]) || 0;
+    soundChord();
+    renderShop();
+    showOverlay("shop");
+    live("商店");
+  }
+
+  function applySnap(msg) {
+    if (duo.role !== "guest" || !msg) return;
+    if (!duo.peerId) duo.peerId = msg.from;
+    duo.met = true;
+    touchPeer(msg.from);
+    state.level = Math.round(sane(msg.level, 1, 999, state.level));
+    state.target = Math.round(sane(msg.target, 0, 99999999, state.target));
+    state.ending = !!msg.ending;
+    const mine = cleanSeat(msg[mySeat()], readSeat(mySeat()));
+    const other = cleanSeat(msg[otherSeat()], readSeat(otherSeat()));
+    const stale = state.mode === "shop" && mine.rev < duo.rev;
+    if (!stale) writeSeat(mySeat(), mine);
+    writeSeat(otherSeat(), other);
+    if (msg.bonus) duo.lastBonus = { a: msg.bonus.a || 0, b: msg.bonus.b || 0 };
+    const fresh = unpackItems(msg.items || []);
+    const mode = msg.mode || "play";
+    if (state.mode !== "drop" && state.mode !== "confirm") {
+      if (mode === "shop" && state.mode !== "shop") enterShop(msg);
+      else if (mode === "play" && (state.mode !== "play" || fresh)) enterPlay();
+    }
+    syncHud();
+  }
+
+  function guestSeeHost(from) {
+    if (duo.role !== "guest" || !from) return;
+    if (!duo.peerId) duo.peerId = from;
+    duo.met = true;
+    touchPeer(from);
+  }
+
+  function applyLock(itemId, owner) {
+    const it = items.find((x) => x.id === itemId);
+    if (!it || !it.alive) return;
+    it.hooked = true;
+    it.owner = owner;
+    if (owner === mySeat()) {
+      it.claim = "locked";
+      duo.pendingClaim = null;
+      if (hook.phase === "hold" && hook.item === it) {
+        hook.phase = "swing";
+        hook.item = null;
+        duoFinish(it);
+      }
+      return;
+    }
+    if (hook.item === it || it.claim === "pending") {
+      it.claim = "";
+      if (hook.item === it) {
+        hook.item = null;
+        if (hook.phase !== "swing") hook.phase = "retract";
+      }
+      spawnFloat(seatPivot(mySeat()).x, seatPivot(mySeat()).y + 72, "没抢到", "#ffd0b0");
+    }
+    remote.item = it;
+  }
+
+  function applyNope(itemId) {
+    const it = items.find((x) => x.id === itemId);
+    if (it) {
+      if (it.owner === mySeat() || it.claim === "pending") {
+        it.hooked = false;
+        it.owner = "";
+        it.claim = "";
+      }
+    }
+    duo.pendingClaim = null;
+    if (hook.item && hook.item.id === itemId) {
+      hook.item = null;
+      if (hook.phase !== "swing") hook.phase = "retract";
+      spawnFloat(seatPivot(mySeat()).x, seatPivot(mySeat()).y + 72, "没抢到", "#ffd0b0");
+    }
+  }
+
+  function duoHit(item) {
+    const p = itemPos(item);
+    const pv = view.pivot;
+    const dx = p.x - pv.x;
+    const dy = p.y - pv.y;
+    hook.angle = clamp(Math.atan2(dx, dy), -1.5, 1.5);
+    const tip = hookTip();
+    const nx = (tip.x - view.mine.x) / Math.max(1, view.mine.w);
+    const ny = (tip.y - view.mine.y) / Math.max(1, view.mine.h);
+    const msg = { t: "claim", item: item.id, nx: round3(nx), ny: round3(ny) };
+    if (item.kind === "tnt") {
+      hook.length = Math.max(restLength(), Math.hypot(dx, dy) - p.r * 0.2);
+      hook.item = null;
+      hook.phase = "retract";
+      buzz(20);
+      if (duo.role === "host") hostClaim(Object.assign({ from: duo.id }, msg));
+      else {
+        duo.pendingClaim = msg;
+        netSend(msg);
+      }
+      return;
+    }
+    const hang = p.r * 0.42;
+    hook.length = Math.max(32, Math.hypot(dx, dy) - hang);
+    hook.phase = "bite";
+    hook.bite = TUNING.bite;
+    hook.item = item;
+    item.hooked = true;
+    item.owner = mySeat();
+    item.claim = "pending";
+    soundGrab(item);
+    buzz(10);
+    burst(p.x, p.y, item.kind === "stone" ? COLORS.stone : COLORS.gold, item.tier === "l" ? 12 : 8, 70);
+    waves.push({
+      x: p.x, y: p.y, age: 0, max: 0.18, maxR: p.r + 16,
+      color: "255,236,190", width: 2,
+    });
+    addShake(item.tier === "l" ? 2.6 : 1.3);
+    if (duo.role === "host") hostClaim(Object.assign({ from: duo.id }, msg));
+    else {
+      duo.pendingClaim = msg;
+      duo.claimAcc = 0;
+      netSend(msg);
+    }
+  }
+
+  function duoFinish(held) {
+    const tip = hookTip();
+    const fx = clamp(tip.x + 36, 28, view.w - 28) / Math.max(1, view.w);
+    const fy = (tip.y + 18) / Math.max(1, view.h);
+    const msg = { t: "landed", item: held.id, fx: round3(fx), fy: round3(fy) };
+    if (duo.role === "host") hostLanded(Object.assign({ from: duo.id }, msg));
+    else netSend(msg);
+  }
+
+  function rollBag(luck, bombs) {
+    const s = valueScale();
+    const roll = Math.random();
+    const bombP = 0.16;
+    const jackP = 0.12 + luck * 0.035;
+    if (roll < bombP && bombs < MAX_BOMB) {
+      return { value: Math.round(50 * s), text: "炸药 +1", color: "#ffc2a1", bomb: 1 };
+    }
+    if (roll < bombP + jackP) {
+      const value = Math.round((680 + Math.random() * 440) * s);
+      return { value: value, text: "+" + format(value), color: "#e7fbff", bomb: 0 };
+    }
+    const value = Math.round((120 + Math.random() * 280) * s);
+    return { value: value, text: "+" + format(value), color: "#ffe7ad", bomb: 0 };
+  }
+
+  function hostPayItems(list, seat, reason, fx, fy) {
+    const st = readSeat(seat);
+    const pops = [];
+    const dead = [];
+    const queue = list.slice();
+    let ding = "";
+    for (let i = 0; i < queue.length && i < 24; i++) {
+      const it = queue[i];
+      if (!it || !it.alive || dead.indexOf(it.id) >= 0) continue;
+      it.alive = false;
+      it.hooked = false;
+      it.owner = "";
+      it.claim = "";
+      dead.push(it.id);
+      let value = it.value || 0;
+      let text = "+" + format(value);
+      let color = "#ffe7ad";
+      if (it.kind === "bag") {
+        const got = rollBag(st.luck, st.bombs);
+        value = got.value;
+        text = got.text;
+        color = got.color;
+        if (got.bomb) st.bombs = Math.min(MAX_BOMB, st.bombs + 1);
+      } else if (it.kind === "diamond") color = "#e7fbff";
+      else if (it.kind === "stone") color = "#e6dfd4";
+      else if (it.kind === "tnt") color = "#ffb089";
+      const before = st.earned;
+      st.score += value;
+      st.earned += value;
+      if (!ding && state.target > 0 && before < state.target && st.earned >= state.target) ding = seat;
+      pops.push({
+        id: it.id,
+        text: text,
+        color: color,
+        kind: it.kind,
+        nx: it.nx,
+        ny: it.ny,
+        fx: i === 0 ? fx : null,
+        fy: i === 0 ? fy : null,
+      });
+      if (it.kind === "tnt") {
+        for (const other of items) {
+          if (!other.alive || dead.indexOf(other.id) >= 0) continue;
+          if (canonDist(other, it.nx, it.ny) <= TUNING.tntRadius + other.r) queue.push(other);
+        }
+      }
+    }
+    if (hook.item && dead.indexOf(hook.item.id) >= 0) {
+      hook.item = null;
+      if (hook.phase === "hold" || hook.phase === "bite") hook.phase = "swing";
+    }
+    writeSeat(seat, st);
+    const pay = {
+      t: "pay",
+      pid: reason + ":" + (dead[0] || 0) + ":" + duo.levelPay,
+      by: seat,
+      ding: ding,
+      dead: dead,
+      pops: pops,
+      a: readSeat("a"),
+      b: readSeat("b"),
+    };
+    duo.levelPay = (duo.levelPay || 0) + 1;
+    netSend(pay);
+    showPay(pay);
+  }
+
+  function hostClaim(msg) {
+    const seat = seatOf(msg.from);
+    const it = items.find((x) => x.id === msg.item);
+    if (!seat || !it || !it.alive || (it.hooked && it.owner && it.owner !== seat)) {
+      netSend({ t: "nope", item: msg.item, to: msg.from });
+      if (msg.from === duo.id) applyNope(msg.item);
+      return;
+    }
+    if (it.owner === seat && it.hooked) {
+      netSend({ t: "lock", item: it.id, owner: seat });
+      return;
+    }
+    const claw = seat === mySeat() ? state.claw : (duo.stats.claw || 0);
+    const pad = 12 + claw * 5 + 48;
+    if (canonDist(it, Number(msg.nx), Number(msg.ny)) > it.r + pad) {
+      netSend({ t: "nope", item: msg.item, to: msg.from });
+      if (msg.from === duo.id) applyNope(msg.item);
+      return;
+    }
+    it.hooked = true;
+    it.owner = seat;
+    if (seat === mySeat()) it.claim = "locked";
+    netSend({ t: "lock", item: it.id, owner: seat });
+    if (it.kind === "tnt") hostPayItems([it], seat, "tnt" + it.id);
+  }
+
+  function hostLanded(msg) {
+    const seat = seatOf(msg.from);
+    const it = items.find((x) => x.id === msg.item);
+    if (!seat || !it || !it.alive || it.owner !== seat) return;
+    hostPayItems([it], seat, "land" + it.id, msg.fx, msg.fy);
+  }
+
+  function hostBoom(msg) {
+    const seat = seatOf(msg.from);
+    if (!seat) return;
+    const bid = msg.bid | 0;
+    if (bid && duo.seenBid[seat] === bid) return;
+    const st = readSeat(seat);
+    if (st.bombs <= 0) return;
+    if (bid) duo.seenBid[seat] = bid;
+    st.bombs -= 1;
+    writeSeat(seat, st);
+    const ids = msg.ids || [];
+    const victims = [];
+    const claw = st.claw || 0;
+    const rad = TUNING.bombRadius + claw * 8;
+    for (let i = 0; i < ids.length; i++) {
+      const it = items.find((x) => x.id === ids[i]);
+      if (!it || !it.alive) continue;
+      if (it.hooked && it.owner && it.owner !== seat) continue;
+      if (i > 0 && canonDist(it, Number(msg.nx), Number(msg.ny)) > rad + it.r + 48) continue;
+      victims.push(it);
+      if (victims.length >= TUNING.bombCount) break;
+    }
+    if (!victims.length) {
+      const pay = {
+        t: "pay",
+        pid: "boom" + bid,
+        by: seat,
+        dead: [],
+        pops: [],
+        a: readSeat("a"),
+        b: readSeat("b"),
+      };
+      netSend(pay);
+      showPay(pay);
+      return;
+    }
+    hostPayItems(victims, seat, "boom" + bid);
+  }
+
+  function hostOnBuild(msg) {
+    if (duo.role !== "host") return;
+    const seat = seatOf(msg.from);
+    if (seat !== otherSeat()) return;
+    const cur = readSeat(seat);
+    if (msg.rev != null && Number(msg.rev) < cur.rev) return;
+    const next = {
+      score: cur.score,
+      earned: cur.earned,
+      pull: cur.pull,
+      luck: cur.luck,
+      claw: cur.claw,
+      bombs: cur.bombs,
+      ready: msg.ready ? 1 : 0,
+      rev: msg.rev != null ? Number(msg.rev) : cur.rev,
+    };
+    const key = msg.key;
+    if (key === "pull" || key === "luck" || key === "claw" || key === "bomb") {
+      const before = key === "bomb" ? cur.bombs : cur[key];
+      const reported = Number(key === "bomb" ? msg.bombs : msg[key]);
+      const max = key === "bomb" ? MAX_BOMB : MAX_UP;
+      if (reported === before + 1 && before < max) {
+        const price = priceAt(key, before);
+        if (cur.score >= price) {
+          next.score = cur.score - price;
+          if (key === "bomb") next.bombs = before + 1;
+          else next[key] = before + 1;
+        }
+      }
+    }
+    writeSeat(seat, next);
+    touchPeer(msg.from);
+    if (state.mode === "shop" && readSeat("a").ready && readSeat("b").ready) hostNext();
+    else {
+      sendSnap();
+      if (state.mode === "shop") refreshShopWait();
+    }
+  }
+
+  function showPay(msg) {
+    if (!msg) return;
+    const fresh = !msg.pid || !duo.seenPay[msg.pid];
+    if (msg.pid) duo.seenPay[msg.pid] = 1;
+    const dead = msg.dead || [];
+    for (let i = 0; i < dead.length; i++) {
+      const it = items.find((x) => x.id === dead[i]);
+      if (!it) continue;
+      const p = itemPos(it);
+      it.alive = false;
+      it.hooked = false;
+      it.owner = "";
+      it.claim = "";
+      if (hook.item === it) {
+        hook.item = null;
+        if (hook.phase === "hold" || hook.phase === "bite") hook.phase = "swing";
+        else if (hook.phase !== "swing") hook.phase = "retract";
+      }
+      if (remote.item === it) remote.item = null;
+      if (!fresh) continue;
+      const pop = (msg.pops || []).find((x) => x.id === it.id);
+      if (!pop) continue;
+      let x = p.x;
+      let y = p.y;
+      if (pop.fx != null && msg.by === mySeat()) {
+        x = pop.fx * view.w;
+        y = pop.fy * view.h;
+      }
+      spawnFloat(x, y, pop.text, pop.color || "#ffe7ad");
+      const colors = it.kind === "diamond" ? COLORS.diamond
+        : it.kind === "stone" ? COLORS.stone
+        : it.kind === "tnt" ? COLORS.fire
+        : COLORS.gold;
+      burst(p.x, p.y, colors, 8, 90);
+    }
+    if (state.mode === "play" || state.mode === "confirm") {
+      if (msg.a) writeSeat("a", msg.a);
+      if (msg.b) writeSeat("b", msg.b);
+    }
+    if (fresh && msg.by === mySeat() && (msg.pops || []).length) {
+      const kind = msg.pops[0].kind || "gold";
+      if ((msg.pops || []).some((p) => p.kind === "tnt")) soundBoom();
+      else soundScore(kind);
+      popScore();
+      rememberBest();
+      if (msg.ding === mySeat()) soundBonus();
+    }
+    syncHud();
+  }
+
+  function applyRemoteHook(msg) {
+    const h = Math.max(1, view.mine.h);
+    duo.tgt = {
+      angle: Number(msg.angle) || 0,
+      length: (Number(msg.norm) || 0) * h,
+      phase: msg.phase || "swing",
+      dir: msg.dir < 0 ? -1 : 1,
+      spin: Number(msg.spin) || 0,
+      item: msg.item | 0,
+    };
+  }
+
+  function updatePeer(dt) {
+    const tgt = duo.tgt;
+    if (!tgt) return;
+    const k = Math.min(1, dt * 10);
+    if (tgt.phase === "swing") {
+      remote.dir = tgt.dir || 1;
+      remote.angle += remote.dir * TUNING.swingSpeed * dt;
+      if (remote.angle > 1.35) remote.angle = 1.35;
+      if (remote.angle < -1.35) remote.angle = -1.35;
+      remote.angle += (tgt.angle - remote.angle) * Math.min(1, dt * 8);
+      remote.length = restLength();
+    } else {
+      const step = tgt.phase === "extend" ? extendSpeed() : -retractSpeed(remote.item);
+      remote.length += step * dt;
+      remote.length += ((tgt.length || restLength()) - remote.length) * k;
+      remote.angle += ((tgt.angle || 0) - remote.angle) * k;
+      if (remote.length < 24) remote.length = 24;
+    }
+    remote.phase = tgt.phase || "swing";
+    remote.spin = tgt.spin || 0;
+    remote.bite = tgt.phase === "bite" ? TUNING.bite * 0.45 : 0;
+    if (tgt.item) {
+      const it = items.find((x) => x.id === tgt.item && x.alive);
+      if (it && it.owner !== mySeat() && it.claim !== "pending") {
+        remote.item = it;
+        it.hooked = true;
+        if (!it.owner) it.owner = otherSeat();
+      } else if (!it) remote.item = null;
+    } else if (remote.phase === "swing" || remote.phase === "extend") remote.item = null;
+  }
+
+  function duoBomb() {
+    if (state.mode !== "play" || state.ending || duo.paused) return;
+    if (state.bombs <= 0) {
+      if (state.time >= state.bombHintAt) {
+        state.bombHintAt = state.time + 1.25;
+        spawnFloat(view.w * 0.72, view.h - view.bottom - 8, "可在商店补充", "#f0dcc0");
+      }
+      return;
+    }
+    if (performance.now() < duo.bombAt) return;
+    const pivot = seatPivot(mySeat());
+    const alive = items.filter((it) => it.alive && !(it.hooked && it.owner && it.owner !== mySeat()));
+    if (!alive.length) return;
+    const rx = Math.sin(hook.angle);
+    const ry = Math.cos(hook.angle);
+    let best = alive[0];
+    let bestD = Infinity;
+    for (const it of alive) {
+      const p = itemPos(it);
+      const dx = p.x - pivot.x;
+      const dy = p.y - pivot.y;
+      const along = dx * rx + dy * ry;
+      const cx = pivot.x + rx * Math.max(0, along);
+      const cy = pivot.y + ry * Math.max(0, along);
+      const d = Math.hypot(p.x - cx, p.y - cy);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    const rad = TUNING.bombRadius + state.claw * 8;
+    const victims = alive.filter((it) => it === best || canonDist(it, best.nx, best.ny) <= rad + it.r)
+      .sort((a, b) => canonDist(a, best.nx, best.ny) - canonDist(b, best.nx, best.ny))
+      .slice(0, TUNING.bombCount);
+    duo.bombAt = performance.now() + 650;
+    duo.bid += 1;
+    const msg = { t: "boom", bid: duo.bid, nx: best.nx, ny: best.ny, ids: victims.map((it) => it.id) };
+    state.aimFlash = 0.28;
+    addShake(3);
+    if (duo.role === "host") hostBoom(Object.assign({ from: duo.id }, msg));
+    else netSend(msg);
+    syncHud();
+  }
+
+  function duoRequestEnd() {
+    if (state.mode !== "play" || state.ending || duo.paused) return;
+    state.ending = true;
+    syncHud();
+    netSend({ t: "end" });
+  }
+
+  function duoAfterBuy(key) {
+    if (duo.ready) duo.ready = false;
+    duo.rev += 1;
+    const s = readSeat(mySeat());
+    netSend({
+      t: "build",
+      key: key,
+      rev: duo.rev,
+      ready: 0,
+      score: s.score,
+      pull: s.pull,
+      luck: s.luck,
+      claw: s.claw,
+      bombs: s.bombs,
+    });
+    if (duo.role === "host") sendSnap();
+    refreshShopWait();
+  }
+
+  function duoToggleReady() {
+    if (state.mode !== "shop" || duo.paused) return;
+    duo.ready = !duo.ready;
+    duo.rev += 1;
+    const s = readSeat(mySeat());
+    netSend({
+      t: "ready",
+      rev: duo.rev,
+      ready: duo.ready ? 1 : 0,
+      score: s.score,
+      pull: s.pull,
+      luck: s.luck,
+      claw: s.claw,
+      bombs: s.bombs,
+    });
+    if (duo.role === "host") {
+      if (duo.ready && duo.stats.ready) hostNext();
+      else sendSnap();
+    }
+    refreshShopWait();
+  }
+
+  function maybeShopDuo(dt) {
+    if (duo.role !== "host" || state.mode !== "play" || duo.paused) return;
+    const pending = items.some((it) => it.alive);
+    const home = (ph) => ph === "swing" || ph === "hold";
+    const meHome = home(hook.phase);
+    const peerHome = home(remote.phase) || !duo.tgt;
+    if (!pending && meHome && peerHome && !state.ending && !duo.queue) {
+      duo.queue = true;
+      duo.queueT = 0.65;
+    }
+    if (duo.queue) duo.queueT -= dt;
+    if (!meHome || !peerHome) return;
+    if (state.ending || (duo.queue && duo.queueT <= 0)) hostOpenShop();
+  }
+
+  function duoTick(dt) {
+    watchPeer();
+    const phaseChanged = hook.phase !== duo.lastPhase;
+    duo.acc += dt;
+    if (duo.playing && !duo.paused && (phaseChanged || duo.acc >= 0.1)) {
+      duo.acc = 0;
+      sendHook();
+    }
+    duo.lastPhase = hook.phase;
+    if (duo.role === "host" && duo.playing && !duo.paused) {
+      duo.snapAcc += dt;
+      if (duo.snapAcc >= 0.5) {
+        duo.snapAcc = 0;
+        sendSnap();
+      }
+    }
+    if (duo.role !== "host" && !duo.playing) {
+      duo.joinAcc += dt;
+      if (duo.joinAcc >= 1) {
+        duo.joinAcc = 0;
+        netSend({ t: "join", role: "guest" });
+      }
+    }
+    if (duo.role === "host" && !duo.playing) {
+      duo.hiAcc += dt;
+      if (duo.hiAcc >= 1) {
+        duo.hiAcc = 0;
+        netSend({ t: "hi", role: "host" });
+      }
+    }
+    if (duo.pendingClaim && duo.role !== "host") {
+      const it = items.find((x) => x.id === duo.pendingClaim.item);
+      if (it && it.claim === "pending") {
+        duo.claimAcc += dt;
+        if (duo.claimAcc >= 0.25) {
+          duo.claimAcc = 0;
+          netSend(duo.pendingClaim);
+        }
+      } else duo.pendingClaim = null;
+    }
+    duo.saveAcc += dt;
+    if (duo.saveAcc >= 2) {
+      duo.saveAcc = 0;
+      saveSession();
+    }
+  }
+
+  function onNetMessage(msg) {
+    if (!msg || msg.v !== 1 || !duo.active) return;
+    if (msg.to && msg.to !== duo.id) return;
+    if (msg.t === "full") {
+      if (duo.role !== "host") {
+        joinStatusEl.textContent = "这个房间已经有两个人了";
+        live("房间已满");
+      }
+      return;
+    }
+    if (msg.t === "bye") {
+      if (!duo.peerId || msg.from === duo.peerId) markPeerGone();
+      return;
+    }
+    if (msg.t === "hi" && msg.role === "host" && duo.role === "host" && !duo.playing && !duo.met && !duo.reshuffle) {
+      duo.reshuffle = true;
+      duo.code = makeCode();
+      showRoom();
+      historyReplace(duo.code);
+      connectNet();
+      return;
+    }
+    if (msg.t === "hi" || msg.t === "join" || msg.t === "hb") {
+      if (duo.role === "host" && (msg.t === "join" || msg.role === "guest")) hostAdmit(msg.from);
+      else if (duo.role === "guest" && msg.role === "host") guestSeeHost(msg.from);
+      else if (!duo.peerId || msg.from === duo.peerId) touchPeer(msg.from);
+      if (msg.t === "hb") return;
+      if (msg.t === "hi" && msg.role === "host") return;
+      if (msg.t !== "join") return;
+    }
+    if (duo.peerId && msg.from !== duo.peerId && msg.from !== duo.id) return;
+    touchPeer(msg.from);
+    if (msg.t === "snap") applySnap(msg);
+    else if (msg.t === "hook") applyRemoteHook(msg);
+    else if (msg.t === "lock") applyLock(msg.item, msg.owner);
+    else if (msg.t === "nope") applyNope(msg.item);
+    else if (msg.t === "pay") showPay(msg);
+    else if (msg.t === "claim" && duo.role === "host") hostClaim(msg);
+    else if (msg.t === "landed" && duo.role === "host") hostLanded(msg);
+    else if (msg.t === "boom" && duo.role === "host") hostBoom(msg);
+    else if (msg.t === "end") {
+      state.ending = true;
+      syncHud();
+    } else if ((msg.t === "build" || msg.t === "ready") && duo.role === "host") hostOnBuild(msg);
+    else if (msg.t === "reset" && duo.role === "host") hostReset();
+  }
+
+  function hostAdmit(from) {
+    if (duo.role !== "host" || !from || from === duo.id) return;
+    if (duo.peerId && duo.peerId !== from && duo.peerOn) {
+      netSend({ t: "full", to: from });
+      return;
+    }
+    duo.peerId = from;
+    duo.met = true;
+    duo.peerOn = true;
+    duo.peerSeen = performance.now();
+    duo.paused = false;
+    if (state.mode === "drop") clearDrop();
+    if (!duo.playing) hostStart();
+    else sendSnap();
+    saveSession();
+    refreshDuoChrome();
+  }
+
+  function restoreHost(data) {
+    duo.active = true;
+    duo.role = "host";
+    duo.seat = "a";
+    duo.code = data.code;
+    duo.id = playerId();
+    duo.peerId = data.peerId || "";
+    duo.met = !!data.peerId;
+    duo.playing = !!data.playing;
+    duo.bonusDone = !!data.bonusDone;
+    duo.paused = false;
+    if (data.bonus) duo.lastBonus = data.bonus;
+    state.level = data.level || 1;
+    state.target = data.target || 500;
+    if (data.a) writeSeat("a", cleanSeat(data.a, readSeat("a")));
+    if (data.b) writeSeat("b", cleanSeat(data.b, readSeat("b")));
+    if (data.items && data.items.length) {
+      items = [];
+      unpackItems(data.items);
+    } else {
+      duo.playing = false;
+    }
+    if (data.mode === "shop" && duo.playing) {
+      state.mode = "shop";
+      state.bonus = (data.bonus && data.bonus.a) || 0;
+      renderShop();
+      showOverlay("shop");
+    } else if (duo.playing) {
+      state.mode = "play";
+      hideOverlay();
+    } else showRoom();
+    historyReplace(duo.code);
+    connectNet();
+    syncHud();
+  }
+
+  function resumeDuo(code) {
+    duo.id = playerId();
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem("gminer-duo") || "null"); }
+    catch (err) { saved = null; }
+    if (saved && saved.v === 1 && saved.role === "host" && saved.code === code) {
+      restoreHost(saved);
+      return true;
+    }
+    startGuest(code);
+    return true;
+  }
+
+  function drawOneRig(seat) {
+    const pivot = seatPivot(seat);
+    const h = seat === mySeat() ? hook : remote;
+    const tone = seat === "b" ? "b" : "a";
+    if (seat === mySeat()) drawAim(h, pivot);
+    drawRope(h, pivot, tone);
+    if (h.item && h.item.alive) {
+      const pos = heldDrawPos(h.item, h, pivot);
+      drawShadow(pos.x, pos.y, pos.r);
+      drawItem(h.item, pos.x, pos.y, pos.r);
+    }
+    drawHook(h, pivot, tone);
+  }
+
+  function drawDuoRigs() {
+    drawOneRig(otherSeat());
+    drawOneRig(mySeat());
+  }
+
+  function drawDuoSide(seat) {
+    const pivot = seatPivot(seat);
+    const h = seat === mySeat() ? hook : remote;
+    const flip = seat === "b";
+    const mx = pivot.x + (flip ? 1 : -1) * 50 * view.sc;
+    const my = view.deckSurface - 1;
+    drawMiner(mx, my, {
+      wheelX: pivot.x,
+      wheelY: pivot.y,
+      flip: flip,
+      badge: seat === mySeat() ? "我" : (seat === "a" ? "甲" : "乙"),
+      me: seat === mySeat(),
+      j0: seat === "b" ? "#4e6e8c" : "#8d4e34",
+      j1: seat === "b" ? "#243848" : "#5a2d1c",
+    });
+    drawWheel(pivot.x, pivot.y, h.spin, seat === "b" ? "b" : "a");
+  }
+
+  function drawDuoCast() {
+    drawDuoSide("a");
+    drawDuoSide("b");
+  }
+
+
   function boot() {
     loadSettings();
     if (!bound) {
@@ -1853,7 +3528,18 @@ function drawFloats() {
     }
     if (!started) {
       started = true;
+      const rawRoom = roomQuery();
+      const code = normCode(rawRoom);
+      if (code.length === 4 && resumeDuo(code)) {
+        requestAnimationFrame(frame);
+        return;
+      }
       newRun();
+      if (rawRoom && code.length !== 4) {
+        showDuoMenu();
+        joinErr.hidden = false;
+        joinErr.textContent = "房间码是 4 位";
+      }
       requestAnimationFrame(frame);
     }
   }
