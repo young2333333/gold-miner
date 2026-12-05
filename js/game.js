@@ -1206,7 +1206,15 @@ function buzz(ms) {
   }
 
   function updateHook(dt) {
-    if (hook.phase === "hold") return;
+    if (hook.phase === "hold") {
+      const held = hook.item;
+      if (held && held.alive && held.claim === "pending") return;
+      const finish = held && held.alive && held.claim === "locked";
+      hook.item = null;
+      hook.phase = "swing";
+      if (finish) duoFinish(held);
+      return;
+    }
     if (hook.phase === "swing") {
       const max = duo.playing ? 1.35 : TUNING.maxAngle;
       const edge = Math.min(TUNING.swingBrake, max * 0.3);
@@ -2877,8 +2885,10 @@ function drawFloats() {
       hook.item = null;
       hook.phase = "retract";
       buzz(20);
-      if (duo.role === "host") hostClaim(Object.assign({ from: duo.id }, msg));
-      else {
+      if (duo.role === "host") {
+        hostClaim(Object.assign({ from: duo.id }, msg));
+        if (item.alive && item.owner === mySeat()) item.claim = "locked";
+      } else {
         duo.pendingClaim = msg;
         netSend(msg);
       }
@@ -2900,8 +2910,10 @@ function drawFloats() {
       color: "255,236,190", width: 2,
     });
     addShake(item.tier === "l" ? 2.6 : 1.3);
-    if (duo.role === "host") hostClaim(Object.assign({ from: duo.id }, msg));
-    else {
+    if (duo.role === "host") {
+      hostClaim(Object.assign({ from: duo.id }, msg));
+      if (item.alive && item.owner === mySeat()) item.claim = "locked";
+    } else {
       duo.pendingClaim = msg;
       duo.claimAcc = 0;
       netSend(msg);
@@ -3009,6 +3021,7 @@ function drawFloats() {
       return;
     }
     if (it.owner === seat && it.hooked) {
+      if (seat === mySeat()) it.claim = "locked";
       netSend({ t: "lock", item: it.id, owner: seat });
       return;
     }
