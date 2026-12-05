@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#24160f">
+  <meta name="description" content="黄金矿工·无敌版：点按放钩，钩住矿石得分。没有失败。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>黄金矿工·无敌版</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23e09a1a'/%3E%3Ccircle cx='12' cy='12' r='5' fill='%23fff1c0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="row">
+        <div class="stat">
+          <span class="k">得分</span>
+          <b id="score">0</b>
+        </div>
+        <div class="stat center">
+          <b id="level">关卡 1</b>
+          <span id="remain">剩余 0</span>
+        </div>
+        <div class="actions">
+          <button type="button" id="mute" aria-label="关闭音效" aria-pressed="false">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3V9z"/>
+              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16.5 9.2a3.4 3.4 0 0 1 0 5.6M18.8 7a6 6 0 0 1 0 10"/>
+            </svg>
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3V9z"/>
+              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 10l5 5M21 10l-5 5"/>
+            </svg>
+          </button>
+          <button type="button" id="restart" aria-label="重新开始" hidden>重开</button>
+        </div>
+      </div>
+      <div class="meter-row">
+        <span id="target-label">目标 0</span>
+        <div class="meter" id="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="目标进度">
+          <div id="bar-fill"></div>
+        </div>
+      </div>
+      <p id="live" class="sr-only" aria-live="polite"></p>
+    </header>
+    <div id="stage">
+      <canvas id="c" width="390" height="700"></canvas>
+      <div class="dock">
+        <button type="button" id="end-level" hidden>收工</button>
+        <button type="button" id="bomb" hidden>炸药 <strong id="bomb-count">0</strong></button>
+      </div>
+      <div id="overlay" class="overlay">
+        <section id="title-card" class="card">
+          <h1>黄金矿工<span>无敌版</span></h1>
+          <div class="rule"></div>
+          <p class="lede">点按矿井放出钩爪，钩住矿石后自动收回。</p>
+          <p class="lede minor">没有时限，达不到目标也不会结束。</p>
+          <button type="button" id="start-btn" class="primary">开始</button>
+          <p class="hint" id="best-line" hidden>最佳 <b id="best">0</b></p>
+          <p class="hint">空格键也可放钩</p>
+          <noscript><p class="hint">请开启 JavaScript 后再玩。</p></noscript>
+        </section>
+        <section id="shop-card" class="card" hidden>
+          <h2>商店</h2>
+          <p class="hint shop-sub" id="shop-sub">第 1 关结束</p>
+          <div class="sums" id="sums"></div>
+          <p class="note">这些升级都可以不买。</p>
+          <div id="shop-list"></div>
+          <button type="button" id="next-btn" class="primary">下一关</button>
+        </section>
+        <section id="confirm-card" class="card" hidden>
+          <h2>重新开始？</h2>
+          <p class="lede">本局得分会清零。</p>
+          <div class="row-btns">
+            <button type="button" id="confirm-cancel">取消</button>
+            <button type="button" id="confirm-ok" class="primary">确定</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <script src="js/game.js"></script>
+</body>
+</html>
