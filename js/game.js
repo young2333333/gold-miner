@@ -4,6 +4,13 @@
 
   const FONT = '"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","WenQuanYi Micro Hei","Droid Sans Fallback",sans-serif';
   const BEST_KEY = "gminer-god-best";
+  const BEST_REC_KEY = "goldminer.best.v1";
+  const SLOT_KEYS = [
+    "goldminer.save.v1.slot1",
+    "goldminer.save.v1.slot2",
+    "goldminer.save.v1.slot3",
+  ];
+  const SLOT_NAMES = ["存档一", "存档二", "存档三"];
   const MUTE_KEY = "gminer-god-mute";
   const MAX_UP = 6;
   const MAX_BOMB = 9;
@@ -86,6 +93,23 @@
   const shopWaitEl = $("shop-wait");
   const shopNoteEl = $("shop-note");
   const confirmLede = $("confirm-lede");
+  const confirmTitle = $("confirm-title");
+  const slotsCard = $("slots-card");
+  const slotCard = $("slot-card");
+  const overCard = $("over-card");
+  const slotList = $("slot-list");
+  const slotsBackBtn = $("slots-back");
+  const slotsBest = $("slots-best");
+  const slotTitle = $("slot-title");
+  const slotState = $("slot-state");
+  const slotTime = $("slot-time");
+  const slotContinueBtn = $("slot-continue");
+  const slotRestartBtn = $("slot-restart");
+  const slotDeleteBtn = $("slot-delete");
+  const slotBackBtn = $("slot-back");
+  const overRetryBtn = $("over-retry");
+  const overSlotsBtn = $("over-slots");
+  const overCancelBtn = $("over-cancel");
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -109,6 +133,8 @@
     prevMode: "title",
     score: 0,
     best: 0,
+    bestLevel: 0,
+    bestMoney: 0,
     level: 1,
     pull: 0,
     luck: 0,
@@ -204,6 +230,10 @@
   let last = 0;
   let started = false;
   let bound = false;
+  let activeSlot = -1;
+  let pendingSlot = -1;
+  let levelStartSnap = null;
+  let confirmAction = null;
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -671,15 +701,7 @@ function buzz(ms) {
     }
   }
 
-  function beginLevel(advance) {
-    if (advance) state.level += 1;
-    state.levelEarned = 0;
-    state.bonus = 0;
-    state.targetHit = false;
-    state.ending = false;
-    state.shopQueued = false;
-    state.shopTimer = 0;
-    state.target = computeTarget();
+  function parkHook() {
     hook.phase = "swing";
     hook.item = null;
     hook.dir = 1;
@@ -690,15 +712,32 @@ function buzz(ms) {
     floats.length = 0;
     parts.length = 0;
     waves.length = 0;
+  }
+
+  function beginLevel(advance, opts) {
+    opts = opts || {};
+    if (advance) state.level += 1;
+    state.levelEarned = 0;
+    state.bonus = 0;
+    state.targetHit = false;
+    state.ending = false;
+    state.shopQueued = false;
+    state.shopTimer = 0;
+    state.target = opts.target != null ? Math.round(opts.target) : computeTarget();
+    parkHook();
     generate();
+    if (activeSlot >= 0 && !duo.active && !duo.playing) saveActive("level");
     syncHud();
   }
 
   function showOverlay(which) {
     overlay.hidden = false;
     titleCard.hidden = which !== "title";
+    slotsCard.hidden = which !== "slots";
+    slotCard.hidden = which !== "slot";
     shopCard.hidden = which !== "shop";
     confirmCard.hidden = which !== "confirm";
+    overCard.hidden = which !== "over";
     duoCard.hidden = which !== "duo";
     roomCard.hidden = which !== "room";
     joinCard.hidden = which !== "join";
@@ -711,9 +750,7 @@ function buzz(ms) {
 
   function showTitle() {
     state.mode = "title";
-    const has = state.best > 0;
-    bestLine.hidden = !has;
-    if (has) bestEl.textContent = format(state.best);
+    refreshBestLine();
     showOverlay("title");
     syncHud();
     live("准备开始");
@@ -721,6 +758,8 @@ function buzz(ms) {
 
   function newRun() {
     if (duo.active) return;
+    activeSlot = -1;
+    levelStartSnap = null;
     state.score = 0;
     state.level = 1;
     state.pull = 0;
@@ -738,11 +777,7 @@ function buzz(ms) {
     if (duo.active) return;
     if (state.mode !== "title") return;
     unlockAudio();
-    state.mode = "play";
-    state.bannerT = 1.35;
-    hideOverlay();
-    syncHud();
-    live("第 " + state.level + " 关");
+    showSlots();
   }
 
   function nextLevel() {
@@ -775,13 +810,31 @@ function buzz(ms) {
     showOverlay("shop");
     syncHud();
     live("商店");
+    saveActive("shop");
   }
 
   function rememberBest() {
-    if (state.score > state.best) {
-      state.best = state.score;
-      try { localStorage.setItem(BEST_KEY, String(state.best)); } catch (err) { /* ignore */ }
+    let level = state.bestLevel || 0;
+    let money = state.bestMoney || 0;
+    let changed = false;
+    if (!duo.active && !duo.playing && state.level > level) {
+      level = state.level | 0;
+      changed = true;
     }
+    const score = Math.round(state.score || 0);
+    if (score > money) {
+      money = score;
+      changed = true;
+    }
+    if (!changed) return;
+    state.bestLevel = level;
+    state.bestMoney = money;
+    state.best = money;
+    try {
+      localStorage.setItem(BEST_REC_KEY, JSON.stringify({ v: 1, level: level, money: money }));
+    } catch (err) { /* ignore */ }
+    try { localStorage.setItem(BEST_KEY, String(money)); } catch (err) { /* ignore */ }
+    refreshBestLine();
   }
 
   function popScore() {
@@ -795,7 +848,8 @@ function buzz(ms) {
     levelEl.textContent = "关卡 " + state.level;
     const left = items.filter((it) => it.alive).length;
     if (state.mode === "shop") remainEl.textContent = "商店";
-    else if (state.mode === "confirm") remainEl.textContent = "重开";
+    else if (state.mode === "confirm" || state.mode === "over") remainEl.textContent = "重开";
+    else if (state.mode === "slots" || state.mode === "slot") remainEl.textContent = "存档";
     else if (state.mode === "drop") remainEl.textContent = "已断开";
     else if (duo.playing) remainEl.textContent = "剩余 " + left + " · 对方 " + format(duo.stats.score);
     else if (state.mode === "duo" || state.mode === "room" || state.mode === "join") remainEl.textContent = "双人";
@@ -812,7 +866,8 @@ function buzz(ms) {
     const playing = state.mode === "play";
     endBtn.hidden = !playing;
     bombBtn.hidden = !playing;
-    const quiet = state.mode === "title" || state.mode === "duo" || state.mode === "room" || state.mode === "join";
+    const quiet = state.mode === "title" || state.mode === "duo" || state.mode === "room" || state.mode === "join"
+      || state.mode === "slots" || state.mode === "slot" || state.mode === "over";
     restartBtn.hidden = quiet;
     endBtn.textContent = state.ending ? "收绳中" : "收工";
     endBtn.disabled = !!state.ending;
@@ -898,6 +953,7 @@ function buzz(ms) {
     syncHud();
     renderShop();
     if (duo.playing) duoAfterBuy(key);
+    else saveActive("shop");
   }
 
   function spawnFloat(x, y, text, color) {
@@ -1966,14 +2022,374 @@ function drawFloats() {
   }
 
   function loadSettings() {
+    state.bestLevel = 0;
+    state.bestMoney = 0;
+    state.best = 0;
+    state.muted = false;
     try {
-      const best = localStorage.getItem(BEST_KEY);
-      state.best = best ? Number(best) || 0 : 0;
+      const raw = localStorage.getItem(BEST_REC_KEY);
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          state.bestLevel = sane(data.level, 0, 9999, 0) | 0;
+          state.bestMoney = Math.round(sane(data.money, 0, 1e12, 0));
+        }
+      }
+    } catch (err) { /* corrupt best record is ignored */ }
+    try {
+      const legacy = Number(localStorage.getItem(BEST_KEY));
+      if (isFinite(legacy) && legacy > state.bestMoney) state.bestMoney = Math.round(legacy);
+    } catch (err) { /* ignore */ }
+    state.best = state.bestMoney;
+    try {
       state.muted = localStorage.getItem(MUTE_KEY) === "1";
     } catch (err) {
-      state.best = 0;
       state.muted = false;
     }
+  }
+
+  function bestText() {
+    const level = state.bestLevel || 0;
+    const money = state.bestMoney || 0;
+    if (level <= 0 && money <= 0) return "";
+    if (level > 0 && money > 0) return "第" + level + "关 · 最高 $" + format(money);
+    if (level > 0) return "第" + level + "关";
+    return "$" + format(money);
+  }
+
+  function refreshBestLine() {
+    const text = bestText();
+    bestLine.hidden = !text;
+    if (text) bestEl.textContent = text;
+    if (slotsBest) {
+      slotsBest.hidden = !text;
+      slotsBest.textContent = text ? ("最佳 " + text) : "";
+    }
+  }
+
+  function captureSnap() {
+    return {
+      level: state.level | 0,
+      score: Math.round(state.score || 0),
+      target: Math.round(state.target || 0),
+      levelEarned: Math.round(state.levelEarned || 0),
+      bonus: Math.round(state.bonus || 0),
+      pull: state.pull | 0,
+      luck: state.luck | 0,
+      claw: state.claw | 0,
+      bombs: state.bombs | 0,
+      taught: !!state.taught,
+    };
+  }
+
+  function cloneSnap(snap) {
+    return {
+      level: snap.level | 0,
+      score: Math.round(snap.score || 0),
+      target: Math.round(snap.target || 0),
+      levelEarned: Math.round(snap.levelEarned || 0),
+      bonus: Math.round(snap.bonus || 0),
+      pull: snap.pull | 0,
+      luck: snap.luck | 0,
+      claw: snap.claw | 0,
+      bombs: snap.bombs | 0,
+      taught: !!snap.taught,
+    };
+  }
+
+  function readSnap(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (raw.level == null || raw.level === "") return null;
+    const level = Math.round(sane(raw.level, 1, 9999, 0));
+    if (!level) return null;
+    return {
+      level: level,
+      score: Math.round(sane(raw.score, 0, 1e12, 0)),
+      target: Math.round(sane(raw.target, 1, 1e12, 500)),
+      levelEarned: Math.round(sane(raw.levelEarned, 0, 1e12, 0)),
+      bonus: Math.round(sane(raw.bonus, 0, 1e12, 0)),
+      pull: Math.round(sane(raw.pull, 0, MAX_UP, 0)),
+      luck: Math.round(sane(raw.luck, 0, MAX_UP, 0)),
+      claw: Math.round(sane(raw.claw, 0, MAX_UP, 0)),
+      bombs: Math.round(sane(raw.bombs, 0, MAX_BOMB, 1)),
+      taught: raw.taught === true || raw.taught === 1,
+    };
+  }
+
+  function readSlot(index) {
+    if (index < 0 || index > 2) return null;
+    let text = null;
+    try { text = localStorage.getItem(SLOT_KEYS[index]); }
+    catch (err) { return null; }
+    if (text == null || text === "") return null;
+    let data = null;
+    try { data = JSON.parse(text); }
+    catch (err) { return null; }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    if (data.v !== 1) return null;
+    const resume = readSnap(data);
+    if (!resume) return null;
+    const phase = data.phase === "shop" ? "shop" : "level";
+    const levelStart = readSnap(data.levelStart) || cloneSnap(resume);
+    return {
+      phase: phase,
+      savedAt: sane(data.savedAt, 0, 1e15, 0),
+      resume: resume,
+      levelStart: levelStart,
+    };
+  }
+
+  function saveActive(phase) {
+    if (activeSlot < 0 || activeSlot > 2 || duo.active || duo.playing) return;
+    if (state.mode !== "play" && state.mode !== "shop") return;
+    const resume = captureSnap();
+    if (phase === "level") levelStartSnap = cloneSnap(resume);
+    const start = cloneSnap(levelStartSnap || resume);
+    const data = {
+      v: 1,
+      savedAt: Date.now(),
+      phase: phase === "shop" ? "shop" : "level",
+      level: resume.level,
+      score: resume.score,
+      target: resume.target,
+      levelEarned: resume.levelEarned,
+      bonus: resume.bonus,
+      pull: resume.pull,
+      luck: resume.luck,
+      claw: resume.claw,
+      bombs: resume.bombs,
+      taught: resume.taught,
+      levelStart: start,
+    };
+    try { localStorage.setItem(SLOT_KEYS[activeSlot], JSON.stringify(data)); }
+    catch (err) { /* ignore quota and private mode */ }
+    rememberBest();
+  }
+
+  function restoreProgress(snap) {
+    state.level = snap.level;
+    state.score = snap.score;
+    state.target = snap.target;
+    state.levelEarned = snap.levelEarned;
+    state.bonus = snap.bonus;
+    state.pull = snap.pull;
+    state.luck = snap.luck;
+    state.claw = snap.claw;
+    state.bombs = snap.bombs;
+    state.taught = !!snap.taught;
+    state.targetHit = state.target > 0 && state.levelEarned >= state.target;
+    state.ending = false;
+    state.shopQueued = false;
+    state.shopTimer = 0;
+  }
+
+  function resetProgress() {
+    state.score = 0;
+    state.level = 1;
+    state.pull = 0;
+    state.luck = 0;
+    state.claw = 0;
+    state.bombs = 1;
+    state.taught = false;
+    state.bannerT = 0;
+    state.levelEarned = 0;
+    state.bonus = 0;
+    state.targetHit = false;
+  }
+
+  function slotSummary(snap) {
+    return "第" + snap.level + "关 · $" + format(snap.score);
+  }
+
+  function formatSavedAt(ts) {
+    const n = Number(ts);
+    if (!isFinite(n) || n <= 0) return "";
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return "";
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    const hm = hh + ":" + mm;
+    const now = new Date();
+    const sameDay = d.getFullYear() === now.getFullYear()
+      && d.getMonth() === now.getMonth()
+      && d.getDate() === now.getDate();
+    if (sameDay) return "今天 " + hm;
+    if (d.getFullYear() === now.getFullYear()) return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+    return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+  }
+
+  function renderSlots() {
+    slotList.replaceChildren();
+    for (let i = 0; i < 3; i++) {
+      const saved = readSlot(i);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "slot" + (saved ? "" : " empty");
+      const name = document.createElement("div");
+      name.className = "slot-name";
+      name.textContent = SLOT_NAMES[i];
+      const meta = document.createElement("div");
+      meta.className = "slot-meta";
+      btn.append(name, meta);
+      if (!saved) {
+        meta.textContent = "空";
+        btn.setAttribute("aria-label", SLOT_NAMES[i] + "，空");
+      } else {
+        const summary = slotSummary(saved.resume);
+        meta.textContent = summary;
+        const when = formatSavedAt(saved.savedAt);
+        if (when) {
+          const time = document.createElement("div");
+          time.className = "slot-time";
+          time.textContent = when;
+          btn.append(time);
+        }
+        btn.setAttribute("aria-label", SLOT_NAMES[i] + "，" + summary);
+      }
+      btn.addEventListener("click", () => onSlotTap(i));
+      slotList.append(btn);
+    }
+    refreshBestLine();
+  }
+
+  function showSlots() {
+    if (duo.active) return;
+    state.mode = "slots";
+    renderSlots();
+    showOverlay("slots");
+    syncHud();
+    live("选择存档");
+  }
+
+  function onSlotTap(index) {
+    unlockAudio();
+    const saved = readSlot(index);
+    if (!saved) {
+      startNewInSlot(index);
+      return;
+    }
+    openSlotDetail(index, saved);
+  }
+
+  function openSlotDetail(index, saved) {
+    const slot = saved || readSlot(index);
+    if (!slot) {
+      showSlots();
+      return;
+    }
+    pendingSlot = index;
+    slotTitle.textContent = SLOT_NAMES[index];
+    slotState.textContent = slotSummary(slot.resume);
+    const when = formatSavedAt(slot.savedAt);
+    slotTime.textContent = when;
+    slotTime.hidden = !when;
+    state.mode = "slot";
+    showOverlay("slot");
+    syncHud();
+    live(SLOT_NAMES[index]);
+  }
+
+  function startNewInSlot(index) {
+    if (duo.active || index < 0 || index > 2) return;
+    unlockAudio();
+    activeSlot = index;
+    levelStartSnap = null;
+    resetProgress();
+    state.mode = "play";
+    beginLevel(false);
+    state.bannerT = 1.35;
+    hideOverlay();
+    syncHud();
+    live("第 " + state.level + " 关");
+  }
+
+  function continueSlot(index) {
+    if (duo.active || index < 0 || index > 2) return;
+    const saved = readSlot(index);
+    if (!saved) {
+      startNewInSlot(index);
+      return;
+    }
+    unlockAudio();
+    activeSlot = index;
+    levelStartSnap = cloneSnap(saved.levelStart);
+    restoreProgress(saved.resume);
+    if (saved.phase === "shop") {
+      parkHook();
+      state.mode = "shop";
+      renderShop();
+      showOverlay("shop");
+      syncHud();
+      live("商店");
+      return;
+    }
+    state.mode = "play";
+    const target = state.target;
+    beginLevel(false, { target: target });
+    state.bannerT = 1.35;
+    hideOverlay();
+    syncHud();
+    live("第 " + state.level + " 关");
+  }
+
+  function showGameOver() {
+    if (duo.active || duo.playing) return;
+    if (state.mode !== "play" && state.mode !== "shop") return;
+    state.prevMode = state.mode;
+    state.mode = "over";
+    showOverlay("over");
+    syncHud();
+    live("从本关重来，或返回选档");
+  }
+
+  function retryLevel() {
+    if (duo.active || duo.playing) return;
+    let snap = levelStartSnap;
+    if (!snap && activeSlot >= 0) {
+      const saved = readSlot(activeSlot);
+      if (saved) snap = saved.levelStart;
+    }
+    if (!snap) {
+      activeSlot = -1;
+      levelStartSnap = null;
+      showSlots();
+      return;
+    }
+    restoreProgress(snap);
+    state.mode = "play";
+    beginLevel(false, { target: snap.target });
+    state.bannerT = 1.35;
+    hideOverlay();
+    syncHud();
+    live("第 " + state.level + " 关");
+  }
+
+  function leaveRunToSlots() {
+    activeSlot = -1;
+    levelStartSnap = null;
+    resetProgress();
+    state.mode = "slots";
+    beginLevel(false);
+    showSlots();
+  }
+
+  function cancelOver() {
+    const back = state.prevMode === "shop" ? "shop" : "play";
+    state.mode = back;
+    if (back === "play") hideOverlay();
+    else showOverlay("shop");
+    syncHud();
+  }
+
+  function askConfirm(title, lede, okText, action) {
+    confirmAction = action;
+    confirmTitle.textContent = title;
+    confirmLede.textContent = lede;
+    confirmOk.textContent = okText || "确定";
+    state.prevMode = state.mode;
+    state.mode = "confirm";
+    showOverlay("confirm");
+    syncHud();
   }
 
   function bind() {
@@ -1986,6 +2402,48 @@ function drawFloats() {
     }, { passive: false });
     stage.addEventListener("contextmenu", (e) => e.preventDefault());
     startBtn.addEventListener("click", startPlay);
+    slotsBackBtn.addEventListener("click", () => {
+      if (duo.active) return;
+      newRun();
+    });
+    slotBackBtn.addEventListener("click", showSlots);
+    slotContinueBtn.addEventListener("click", () => {
+      if (pendingSlot < 0) return;
+      continueSlot(pendingSlot);
+    });
+    slotRestartBtn.addEventListener("click", () => {
+      if (pendingSlot < 0) return;
+      const index = pendingSlot;
+      const name = SLOT_NAMES[index];
+      askConfirm(
+        "重新开始？",
+        name + "会从第 1 关重新开始，现在的进度会被盖掉。",
+        "重新开始",
+        () => startNewInSlot(index)
+      );
+    });
+    slotDeleteBtn.addEventListener("click", () => {
+      if (pendingSlot < 0) return;
+      const index = pendingSlot;
+      const name = SLOT_NAMES[index];
+      askConfirm(
+        "删除存档？",
+        name + "删除后不能恢复。",
+        "删除",
+        () => {
+          try { localStorage.removeItem(SLOT_KEYS[index]); }
+          catch (err) { /* ignore */ }
+          if (activeSlot === index) {
+            activeSlot = -1;
+            levelStartSnap = null;
+          }
+          showSlots();
+        }
+      );
+    });
+    overRetryBtn.addEventListener("click", retryLevel);
+    overSlotsBtn.addEventListener("click", leaveRunToSlots);
+    overCancelBtn.addEventListener("click", cancelOver);
     nextBtn.addEventListener("click", nextLevel);
     endBtn.addEventListener("click", () => {
       if (duo.playing) {
@@ -1999,33 +2457,54 @@ function drawFloats() {
     bombBtn.addEventListener("click", useBomb);
     muteBtn.addEventListener("click", toggleMute);
     restartBtn.addEventListener("click", () => {
-      if (state.mode === "confirm") return;
+      if (state.mode === "confirm" || state.mode === "over") return;
+      if (!duo.active) {
+        showGameOver();
+        return;
+      }
       state.prevMode = state.mode;
       state.mode = "confirm";
+      confirmAction = null;
+      confirmTitle.textContent = "重新开始？";
+      confirmOk.textContent = "确定";
       confirmLede.textContent = duo.playing ? "两人的分数和升级都会清零。" : "本局得分会清零。";
       showOverlay("confirm");
       syncHud();
     });
     confirmCancel.addEventListener("click", () => {
+      confirmAction = null;
+      confirmOk.textContent = "确定";
+      confirmTitle.textContent = "重新开始？";
       state.mode = state.prevMode || "play";
       if (state.mode === "play") hideOverlay();
       else showOverlay(state.mode);
       syncHud();
     });
     confirmOk.addEventListener("click", () => {
-      if (!duo.active) {
-        newRun();
+      if (duo.active) {
+        confirmAction = null;
+        confirmOk.textContent = "确定";
+        confirmTitle.textContent = "重新开始？";
+        if (duo.role === "host") hostReset();
+        else {
+          netSend({ t: "reset" });
+          const back = state.prevMode === "shop" ? "shop" : "play";
+          state.mode = back;
+          if (back === "play") hideOverlay();
+          else showOverlay("shop");
+          syncHud();
+        }
         return;
       }
-      if (duo.role === "host") hostReset();
-      else {
-        netSend({ t: "reset" });
-        const back = state.prevMode === "shop" ? "shop" : "play";
-        state.mode = back;
-        if (back === "play") hideOverlay();
-        else showOverlay("shop");
-        syncHud();
+      const action = confirmAction;
+      confirmAction = null;
+      confirmOk.textContent = "确定";
+      confirmTitle.textContent = "重新开始？";
+      if (typeof action === "function") {
+        action();
+        return;
       }
+      newRun();
     });
     duoBtn.addEventListener("click", showDuoMenu);
     createRoomBtn.addEventListener("click", duoCreate);

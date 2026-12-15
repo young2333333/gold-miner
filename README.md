@@ -23,7 +23,18 @@ python3 -m http.server 43117
 - 矿石有小金块、金块、大金块、钻石、石头、福袋和炸药。炸药会炸开附近的矿。
 - 矿井清空，或点「收工」，进入商店。升级可以不买，直接进下一关。
 - 没有失败。时间不够、目标没达到，都不会结束这局。
-- 右上角可以开关音效，或重新开始。
+- 右上角可以开关音效。单人「重开」可以回到本关开局，或返回选档。
+
+## 存档
+
+单人有三个存档：存档一、存档二、存档三。记录在这台设备的浏览器里，三个档互不影响。
+
+- 标题页点「开始」进入选档。空档直接开新局。有进度的档可以继续，或重新开始（会先确认）。也可以删除，删除前会再确认一次。
+- 每一关开始、过关进入商店、以及商店里每次购买，都会写入当前档。记下关卡、得分、目标、拉力和幸运、钩距、炸药。
+- 关卡中途关掉页面，再进来会从这一关开始时继续。这一关中途拿到的钱，要等过关才写入。
+- 游戏里点「重开」，可以「从本关重来」，或回到选档。
+- 最高关卡和最高得分另外记下。新开一局或删除存档都不会清掉。
+- 双人不使用这些存档。
 
 ## 双人
 
@@ -41,7 +52,7 @@ python3 -m http.server 43117
 - `wss://broker.emqx.io:8084/mqtt`
 - `wss://broker.hivemq.com:8884/mqtt`
 
-单人「开始」不走网络。
+单人「开始」只打开这台设备上的存档，不走网络。
 
 ## 部署
 
@@ -51,4 +62,4 @@ python3 -m http.server 43117
 
 ## English
 
-A static Gold Miner game. Open `index.html` in a browser. No build step and no server are required. `.nojekyll` is included so the folder can be published with GitHub Pages. Two-player mode uses public MQTT brokers and does not need an account.
+A static Gold Miner game. Open `index.html` in a browser. No build step and no server are required. `.nojekyll` is included so the folder can be published with GitHub Pages. Single-player games keep three save slots in the browser. Two-player mode uses public MQTT brokers, does not use those saves, and does not need an account.
