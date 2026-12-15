@@ -481,6 +481,49 @@ button.wide {
   margin-top: 16px;
 }
 
+#slot-list { margin-top: 12px; }
+
+.slot {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px 12px;
+  text-align: left;
+  background: rgba(20, 14, 10, 0.45);
+}
+
+.slot-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f6e6c8;
+}
+
+.slot-meta {
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.slot.empty .slot-meta { color: var(--muted); }
+
+.slot-time {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#slot-time {
+  text-align: left;
+  margin-top: 4px;
+}
+
+button.quiet {
+  background: transparent;
+  border-color: rgba(224, 177, 90, 0.35);
+  color: #e7c2ae;
+}
+
 .row-btns button { flex: 1; min-height: 48px; }
 
 .row-btns .primary { width: auto; margin-top: 0; letter-spacing: 0.08em; }

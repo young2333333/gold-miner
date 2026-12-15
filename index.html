@@ -65,6 +65,23 @@
           <p class="hint">空格键也可放钩</p>
           <noscript><p class="hint">请开启 JavaScript 后再玩。</p></noscript>
         </section>
+        <section id="slots-card" class="card" hidden>
+          <h2>存档</h2>
+          <div class="rule"></div>
+          <p class="lede minor">三个档分开记，都在这台设备上。</p>
+          <div id="slot-list"></div>
+          <p class="hint" id="slots-best" hidden></p>
+          <button type="button" id="slots-back" class="wide">返回</button>
+        </section>
+        <section id="slot-card" class="card" hidden>
+          <h2 id="slot-title">存档一</h2>
+          <p class="lede" id="slot-state">空</p>
+          <p class="hint" id="slot-time"></p>
+          <button type="button" id="slot-continue" class="primary">继续</button>
+          <button type="button" id="slot-restart" class="wide">重新开始</button>
+          <button type="button" id="slot-delete" class="wide quiet">删除</button>
+          <button type="button" id="slot-back" class="wide">返回</button>
+        </section>
         <section id="shop-card" class="card" hidden>
           <h2>商店</h2>
           <p class="hint shop-sub" id="shop-sub">第 1 关结束</p>
@@ -75,12 +92,19 @@
           <button type="button" id="next-btn" class="primary">下一关</button>
         </section>
         <section id="confirm-card" class="card" hidden>
-          <h2>重新开始？</h2>
+          <h2 id="confirm-title">重新开始？</h2>
           <p class="lede" id="confirm-lede">本局得分会清零。</p>
           <div class="row-btns">
             <button type="button" id="confirm-cancel">取消</button>
             <button type="button" id="confirm-ok" class="primary">确定</button>
           </div>
+        </section>
+        <section id="over-card" class="card" hidden>
+          <h2>重开</h2>
+          <p class="lede" id="over-lede">本关开局的进度还在。中途的收获要等过关才写入存档。</p>
+          <button type="button" id="over-retry" class="primary">从本关重来</button>
+          <button type="button" id="over-slots" class="wide">返回选档</button>
+          <button type="button" id="over-cancel" class="wide">取消</button>
         </section>
         <section id="duo-card" class="card" hidden>
           <h2>双人</h2>
